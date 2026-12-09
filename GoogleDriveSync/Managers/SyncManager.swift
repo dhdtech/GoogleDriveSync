@@ -57,6 +57,8 @@ class SyncManager: ObservableObject {
             return "exclamationmark.icloud"
         } else if isSyncing {
             return "arrow.triangle.2.circlepath.icloud"
+        } else if !foldersNeedingApproval.isEmpty {
+            return "exclamationmark.icloud"
         } else if enabledFolders.contains(where: { $0.lastSyncStatus == .error }) {
             return "xmark.icloud"
         } else {
@@ -69,7 +71,8 @@ class SyncManager: ObservableObject {
             rcloneInstalled: isRcloneInstalled,
             isSyncing: isSyncing,
             hasFolderError: enabledFolders.contains { $0.lastSyncStatus == .error },
-            needsReconnect: !accountsNeedingReconnect.isEmpty
+            needsReconnect: !accountsNeedingReconnect.isEmpty,
+            needsApproval: !foldersNeedingApproval.isEmpty
         )
     }
 
@@ -89,6 +92,9 @@ class SyncManager: ObservableObject {
             let errorCount = enabledFolders.filter { $0.lastSyncStatus == .error }.count
             if errorCount > 0 {
                 return "\(errorCount) folder\(errorCount == 1 ? "" : "s") failed to sync"
+            } else if !foldersNeedingApproval.isEmpty {
+                let count = foldersNeedingApproval.count
+                return "\(count) folder\(count == 1 ? "" : "s") need\(count == 1 ? "s" : "") approval"
             } else if let lastSync = lastSyncDate {
                 let formatter = RelativeDateTimeFormatter()
                 formatter.unitsStyle = .abbreviated
@@ -108,6 +114,10 @@ class SyncManager: ObservableObject {
     private let historyStore = SyncHistoryStore()
     @Published var recentRuns: [SyncRunSummary] = []
     @Published var historyFilter: HistoryFilter = .all
+
+    @Published var foldersNeedingApproval: Set<UUID> = []
+    private var largeFolderScanCache: [UUID: LargeFolderScan] = [:]
+    private var notifiedLargeFolders: Set<UUID> = []
 
     // MARK: - Initialization
     
@@ -353,10 +363,90 @@ class SyncManager: ObservableObject {
             updatedFolder.bisyncState = .uninitialized
         }
 
+        if oldFolder.localPath != folder.localPath
+            || oldFolder.ignoredPatterns != folder.ignoredPatterns {
+            updatedFolder.largeFolderApproved = false
+            largeFolderScanCache[folder.id] = nil
+            foldersNeedingApproval.remove(folder.id)
+            notifiedLargeFolders.remove(folder.id)
+        }
+
         folders[index] = updatedFolder
         saveFolders()
     }
-    
+
+    // MARK: - Large Folder Guard
+
+    func scanLargeFolder(path: String, ignoring patterns: [String] = []) async -> LargeFolderScan {
+        await Task.detached(priority: .utility) {
+            LargeFolderGuard.scan(path: path, ignoring: patterns)
+        }.value
+    }
+
+    func approveLargeFolder(_ folder: SyncFolder) {
+        guard let index = folders.firstIndex(where: { $0.id == folder.id }) else { return }
+        folders[index].largeFolderApproved = true
+        foldersNeedingApproval.remove(folder.id)
+        notifiedLargeFolders.remove(folder.id)
+        saveFolders()
+    }
+
+    func addLargeFolderExcludes(_ folder: SyncFolder) {
+        var updated = folder
+        for pattern in ["node_modules", ".venv", "venv", "__pycache__"]
+        where !updated.ignoredPatterns.contains(pattern) {
+            updated.ignoredPatterns.append(pattern)
+        }
+        updated.largeFolderApproved = false
+        updateFolder(updated)
+        largeFolderScanCache[folder.id] = nil
+        foldersNeedingApproval.remove(folder.id)
+    }
+
+    private func requiresLargeFolderApproval(folderID: UUID) async -> Bool {
+        guard let folder = folders.first(where: { $0.id == folderID }) else { return true }
+        if folder.largeFolderApproved { return false }
+
+        let scan: LargeFolderScan
+        if let cached = largeFolderScanCache[folderID] {
+            scan = cached
+        } else {
+            scan = await scanLargeFolder(
+                path: resolveLocalPath(folder.localPath),
+                ignoring: folder.ignoredPatterns
+            )
+            largeFolderScanCache[folderID] = scan
+        }
+
+        guard scan.requiresApproval else { return false }
+
+        foldersNeedingApproval.insert(folderID)
+        if let index = folders.firstIndex(where: { $0.id == folderID }) {
+            folders[index].lastSyncStatus = .idle
+            folders[index].lastError = nil
+        }
+        saveFolders()
+        await notifyLargeFolderIfNeeded(folder: folder, scan: scan)
+        return true
+    }
+
+    private func notifyLargeFolderIfNeeded(folder: SyncFolder, scan: LargeFolderScan) async {
+        guard !notifiedLargeFolders.contains(folder.id) else { return }
+        notifiedLargeFolders.insert(folder.id)
+
+        let content = UNMutableNotificationContent()
+        content.title = "Sync paused: large folder"
+        content.body = "\(folder.displayName) \(scan.summary). Open the app to approve it or add exclusions."
+        content.sound = .default
+
+        let request = UNNotificationRequest(
+            identifier: "LARGE_FOLDER_\(folder.id.uuidString)",
+            content: content,
+            trigger: nil
+        )
+        try? await UNUserNotificationCenter.current().add(request)
+    }
+
     /// Open the folder in the provider's web interface (if supported) or just open the browser
     func openRemoteFolder(_ folder: SyncFolder) async {
         // Attempt to guess the web URL based on remote type
@@ -716,6 +806,7 @@ class SyncManager: ObservableObject {
     }
 
     private func runFolder(folderID: UUID, trigger: SyncTrigger) async {
+        if await requiresLargeFolderApproval(folderID: folderID) { return }
         var attemptNumber = 1
 
         while true {
@@ -871,6 +962,7 @@ class SyncManager: ObservableObject {
 
     func checkForChanges(_ folder: SyncFolder) async {
         guard !isSyncing, canCheck(folder) else { return }
+        if await requiresLargeFolderApproval(folderID: folder.id) { return }
         syncCancelled = false
         isSyncing = true
         currentSyncFolder = folder
@@ -885,6 +977,7 @@ class SyncManager: ObservableObject {
 
         for folder in folders.filter({ $0.isEnabled && canCheck($0) }) {
             guard !syncCancelled else { break }
+            if await requiresLargeFolderApproval(folderID: folder.id) { continue }
             currentSyncFolder = folder
             await performCheck(folderID: folder.id)
         }

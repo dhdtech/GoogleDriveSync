@@ -47,7 +47,8 @@ struct SyncFolder: Identifiable, Codable, Equatable {
     var ignoredPatterns: [String]
     var syncMode: SyncMode
     var bisyncState: BisyncState
-    
+    var largeFolderApproved: Bool
+
     init(
         id: UUID = UUID(),
         localPath: String,
@@ -59,7 +60,8 @@ struct SyncFolder: Identifiable, Codable, Equatable {
         lastError: String? = nil,
         ignoredPatterns: [String] = [],
         syncMode: SyncMode = .sync,
-        bisyncState: BisyncState = .uninitialized
+        bisyncState: BisyncState = .uninitialized,
+        largeFolderApproved: Bool = false
     ) {
         self.id = id
         self.localPath = localPath
@@ -72,8 +74,9 @@ struct SyncFolder: Identifiable, Codable, Equatable {
         self.ignoredPatterns = ignoredPatterns
         self.syncMode = syncMode
         self.bisyncState = bisyncState
+        self.largeFolderApproved = largeFolderApproved
     }
-    
+
     enum CodingKeys: String, CodingKey {
         case id
         case localPath
@@ -86,8 +89,9 @@ struct SyncFolder: Identifiable, Codable, Equatable {
         case ignoredPatterns
         case syncMode
         case bisyncState
+        case largeFolderApproved
     }
-    
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.id = try container.decode(UUID.self, forKey: .id)
@@ -102,12 +106,13 @@ struct SyncFolder: Identifiable, Codable, Equatable {
         // Take care of UserDefaults
         self.syncMode = try container.decodeIfPresent(SyncMode.self, forKey: .syncMode) ?? .sync
         self.bisyncState = try container.decodeIfPresent(BisyncState.self,forKey: .bisyncState) ?? .uninitialized
+        self.largeFolderApproved = try container.decodeIfPresent(Bool.self, forKey: .largeFolderApproved) ?? false
     }
-    
+
     var displayName: String {
         URL(fileURLWithPath: localPath).lastPathComponent
     }
-    
+
     var fullRemotePath: String {
         if remotePath.isEmpty {
             return "\(remoteName):"

@@ -19,7 +19,10 @@ struct MenuBarView: View {
             
             // Error details (when present)
             errorBanner
-            
+
+            // Large-folder approvals awaiting the user
+            approvalBanner
+
             // Progress (only shows when syncing)
             progressSection
             
@@ -123,6 +126,48 @@ struct MenuBarView: View {
         }
     }
     
+    private var approvalBanner: some View {
+        let blocked = syncManager.folders.filter {
+            syncManager.foldersNeedingApproval.contains($0.id)
+        }
+        return VStack(alignment: .leading, spacing: 6) {
+            ForEach(blocked) { folder in
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Large folder paused", systemImage: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.orange)
+
+                    Text("\(folder.displayName) contains a very large number of files. Syncing it could take hours or days.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(spacing: 8) {
+                        Button("Approve & Sync") {
+                            syncManager.approveLargeFolder(folder)
+                            Task { await syncManager.syncFolder(folder) }
+                        }
+                        .controlSize(.small)
+
+                        Button("Exclude node_modules/.venv") {
+                            syncManager.addLargeFolderExcludes(folder)
+                            Task { await syncManager.syncFolder(folder) }
+                        }
+                        .controlSize(.small)
+                    }
+                }
+                .padding(10)
+                .background(Color.orange.opacity(0.1))
+                .cornerRadius(8)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.orange.opacity(0.3), lineWidth: 1)
+                )
+            }
+        }
+        .padding(.top, 8)
+    }
+
     private var errorBanner: some View {
         let reconnectRemotes = syncManager.accountsNeedingReconnect.sorted()
         let foldersWithErrors = syncManager.folders.filter { folder in
@@ -249,6 +294,8 @@ struct MenuBarView: View {
             return .orange
         } else if syncManager.folders.contains(where: { $0.lastSyncStatus == .error }) {
             return .red
+        } else if !syncManager.foldersNeedingApproval.isEmpty {
+            return .orange
         } else {
             return .green
         }

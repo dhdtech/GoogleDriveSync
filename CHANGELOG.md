@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 - **Change check**: a dry-run preview of pending uploads/deletes with Apply Now.
 - **Red menu bar icon** when a sync is failing or an account needs reconnecting.
 - **Signed, notarized releases** with automatic version bumps on `main`, and Sparkle self-updates.
+- **Large-folder guard**: folders with 10,000+ files (or that take too long to count) pause before syncing and require explicit approval; adding `node_modules`/`.venv` exclusions resolves the block.
 
 ### Changed
 - Replaced the GitHub release check with Sparkle automatic updates.

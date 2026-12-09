@@ -417,12 +417,16 @@ struct FolderSettingsRow: View {
 struct AddFolderSheet: View {
     @EnvironmentObject var syncManager: SyncManager
     @Environment(\.dismiss) private var dismiss
-    
+
     @State private var localPath: String = ""
     @State private var selectedRemote: RcloneRemote?
     @State private var remotePath: String = ""
     @State private var ignoredPatternsText: String = ""
     @State private var syncMode: SyncMode = .sync
+    @State private var largeScan: LargeFolderScan?
+    @State private var isScanningFolder = false
+    @State private var approvedLargeFolder = false
+    @State private var scanTask: Task<Void, Never>?
     
     var body: some View {
         VStack(spacing: 20) {
@@ -497,6 +501,41 @@ struct AddFolderSheet: View {
                 } header: {
                     Text("Ignored Files/Folders")
                 }
+
+                if isScanningFolder {
+                    Section {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Checking folder size...")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } else if let scan = largeScan, scan.requiresApproval {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("This folder is very large", systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+
+                            Text("It \(scan.summary)\(scan.heavyDirectories.isEmpty ? "" : " (found \(scan.heavyDirectories.joined(separator: ", ")))"). Syncing it could take hours or days.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Button("Add node_modules, .venv and venv to ignored patterns") {
+                                appendLargeFolderExcludes()
+                            }
+                            .controlSize(.small)
+
+                            Toggle(
+                                "I understand and want to sync this folder anyway",
+                                isOn: $approvedLargeFolder
+                            )
+                        }
+                    } header: {
+                        Text("Large Folder Warning")
+                    }
+                }
             }
             .formStyle(.grouped)
             
@@ -521,7 +560,8 @@ struct AddFolderSheet: View {
                             remoteName: remote.name,
                             remotePath: remotePath,
                             ignoredPatterns: parsedPatterns,
-                            syncMode: syncMode
+                            syncMode: syncMode,
+                            largeFolderApproved: approvedLargeFolder
                         )
                         syncManager.folders.append(folder)
                         syncManager.saveFolders()
@@ -529,14 +569,25 @@ struct AddFolderSheet: View {
                     }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(localPath.isEmpty || selectedRemote == nil)
+                .disabled(
+                    localPath.isEmpty
+                    || selectedRemote == nil
+                    || (largeScan?.requiresApproval == true && !approvedLargeFolder)
+                )
                 .pointingHandCursor()
             }
         }
         .padding()
         .frame(width: 450, height: 450)
+        .onChange(of: localPath) { _, _ in
+            approvedLargeFolder = false
+            scheduleLargeFolderScan()
+        }
+        .onChange(of: ignoredPatternsText) { _, _ in
+            scheduleLargeFolderScan()
+        }
     }
-    
+
     private func selectFolder() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -547,6 +598,46 @@ struct AddFolderSheet: View {
             localPath = url.path
         }
     }
+
+    private func scheduleLargeFolderScan() {
+        scanTask?.cancel()
+        guard !localPath.isEmpty else {
+            largeScan = nil
+            isScanningFolder = false
+            return
+        }
+        isScanningFolder = true
+        let path = localPath
+        let patterns = ignoredPatternsText
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        scanTask = Task {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+            let result = await syncManager.scanLargeFolder(path: path, ignoring: patterns)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                if localPath == path {
+                    largeScan = result
+                    isScanningFolder = false
+                }
+            }
+        }
+    }
+
+    private func appendLargeFolderExcludes() {
+        var lines = ignoredPatternsText
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        for pattern in ["node_modules", ".venv", "venv", "__pycache__"]
+        where !lines.contains(pattern) {
+            lines.append(pattern)
+        }
+        ignoredPatternsText = lines.filter { !$0.isEmpty }.joined(separator: "\n")
+        approvedLargeFolder = false
+        scheduleLargeFolderScan()
+    }
 }
 
 // MARK: - Edit Folder Sheet
@@ -555,12 +646,16 @@ struct EditFolderSheet: View {
     let folder: SyncFolder
     @EnvironmentObject var syncManager: SyncManager
     @Environment(\.dismiss) private var dismiss
-    
+
     @State private var localPath: String = ""
     @State private var selectedRemote: RcloneRemote?
     @State private var remotePath: String = ""
     @State private var ignoredPatternsText: String = ""
     @State private var syncMode: SyncMode = .sync
+    @State private var largeScan: LargeFolderScan?
+    @State private var isScanningFolder = false
+    @State private var approvedLargeFolder = false
+    @State private var scanTask: Task<Void, Never>?
     
     var body: some View {
         VStack(spacing: 20) {
@@ -631,6 +726,41 @@ struct EditFolderSheet: View {
                 } header: {
                     Text("Ignored Files/Folders")
                 }
+
+                if isScanningFolder {
+                    Section {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Checking folder size...")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } else if let scan = largeScan, scan.requiresApproval {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("This folder is very large", systemImage: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+
+                            Text("It \(scan.summary)\(scan.heavyDirectories.isEmpty ? "" : " (found \(scan.heavyDirectories.joined(separator: ", ")))"). Syncing it could take hours or days.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Button("Add node_modules, .venv and venv to ignored patterns") {
+                                appendLargeFolderExcludes()
+                            }
+                            .controlSize(.small)
+
+                            Toggle(
+                                "I understand and want to sync this folder anyway",
+                                isOn: $approvedLargeFolder
+                            )
+                        }
+                    } header: {
+                        Text("Large Folder Warning")
+                    }
+                }
             }
             .formStyle(.grouped)
             
@@ -655,13 +785,21 @@ struct EditFolderSheet: View {
                             .components(separatedBy: .newlines)
                             .map { $0.trimmingCharacters(in: .whitespaces) }
                             .filter { !$0.isEmpty }
-                            
+
+                        updated.largeFolderApproved =
+                            (folder.localPath == localPath && folder.largeFolderApproved)
+                            || approvedLargeFolder
+
                         syncManager.updateFolder(updated)
                         dismiss()
                     }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(localPath.isEmpty || selectedRemote == nil)
+                .disabled(
+                    localPath.isEmpty
+                    || selectedRemote == nil
+                    || (largeScan?.requiresApproval == true && !approvedLargeFolder)
+                )
                 .pointingHandCursor()
             }
         }
@@ -673,18 +811,69 @@ struct EditFolderSheet: View {
             selectedRemote = syncManager.availableRemotes.first { $0.name == folder.remoteName }
             ignoredPatternsText = folder.ignoredPatterns.joined(separator: "\n")
             syncMode = folder.syncMode
+            approvedLargeFolder = folder.largeFolderApproved
+            if !folder.largeFolderApproved {
+                scheduleLargeFolderScan()
+            }
+        }
+        .onChange(of: localPath) { _, _ in
+            approvedLargeFolder = false
+            scheduleLargeFolderScan()
+        }
+        .onChange(of: ignoredPatternsText) { _, _ in
+            scheduleLargeFolderScan()
         }
     }
-    
+
     private func selectFolder() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
-        
+
         if panel.runModal() == .OK, let url = panel.url {
             localPath = url.path
         }
+    }
+
+    private func scheduleLargeFolderScan() {
+        scanTask?.cancel()
+        guard !localPath.isEmpty else {
+            largeScan = nil
+            isScanningFolder = false
+            return
+        }
+        isScanningFolder = true
+        let path = localPath
+        let patterns = ignoredPatternsText
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        scanTask = Task {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+            let result = await syncManager.scanLargeFolder(path: path, ignoring: patterns)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                if localPath == path {
+                    largeScan = result
+                    isScanningFolder = false
+                }
+            }
+        }
+    }
+
+    private func appendLargeFolderExcludes() {
+        var lines = ignoredPatternsText
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        for pattern in ["node_modules", ".venv", "venv", "__pycache__"]
+        where !lines.contains(pattern) {
+            lines.append(pattern)
+        }
+        ignoredPatternsText = lines.filter { !$0.isEmpty }.joined(separator: "\n")
+        approvedLargeFolder = false
+        scheduleLargeFolderScan()
     }
 }
 

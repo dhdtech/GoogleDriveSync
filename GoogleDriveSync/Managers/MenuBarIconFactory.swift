@@ -5,7 +5,8 @@ enum MenuBarIconFactory {
         rcloneInstalled: Bool,
         isSyncing: Bool,
         hasFolderError: Bool,
-        needsReconnect: Bool
+        needsReconnect: Bool,
+        needsApproval: Bool
     ) -> NSImage {
         let symbol: String
         let color: NSColor
@@ -16,6 +17,9 @@ enum MenuBarIconFactory {
         } else if hasFolderError || needsReconnect {
             symbol = "xmark.icloud"
             color = .systemRed
+        } else if needsApproval {
+            symbol = "exclamationmark.icloud"
+            color = .systemOrange
         } else if isSyncing {
             symbol = "arrow.triangle.2.circlepath.icloud"
             color = .systemOrange
