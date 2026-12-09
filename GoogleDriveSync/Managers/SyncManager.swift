@@ -849,6 +849,43 @@ class SyncManager: ObservableObject {
         historyStore.logURL(for: runID)
     }
 
+    private func canCheck(_ folder: SyncFolder) -> Bool {
+        folder.syncMode == .sync || folder.bisyncState != .uninitialized
+    }
+
+    func checkForChanges(_ folder: SyncFolder) async {
+        guard !isSyncing, canCheck(folder) else { return }
+        syncCancelled = false
+        isSyncing = true
+        currentSyncFolder = folder
+        await performCheck(folderID: folder.id)
+        finishSync(notify: false)
+    }
+
+    func checkAll() async {
+        guard !isSyncing else { return }
+        syncCancelled = false
+        isSyncing = true
+
+        for folder in folders.filter({ $0.isEnabled && canCheck($0) }) {
+            guard !syncCancelled else { break }
+            currentSyncFolder = folder
+            await performCheck(folderID: folder.id)
+        }
+
+        finishSync(notify: false)
+    }
+
+    private func performCheck(folderID: UUID) async {
+        guard let attempt = await executeAttempt(
+            folderID: folderID,
+            attemptNumber: 1,
+            dryRun: true
+        ) else { return }
+
+        await record(attempt, folderID: folderID, trigger: .check)
+    }
+
     var historyRootURL: URL {
         historyStore.baseDirectory
     }

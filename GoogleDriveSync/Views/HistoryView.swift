@@ -60,6 +60,11 @@ struct HistoryView: View {
         }
         .safeAreaInset(edge: .bottom) {
             HStack {
+                Button("Check All") {
+                    Task { await syncManager.checkAll() }
+                }
+                .disabled(syncManager.isSyncing)
+
                 Button("Sync All") {
                     Task { await syncManager.syncAll() }
                 }

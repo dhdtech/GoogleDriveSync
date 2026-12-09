@@ -422,7 +422,17 @@ struct FolderRowView: View {
                     }
                 }
                 .disabled(syncManager.isSyncing)
-                
+
+                Button("Check for Changes") {
+                    Task {
+                        await syncManager.checkForChanges(folder)
+                    }
+                }
+                .disabled(
+                    syncManager.isSyncing
+                    || (folder.syncMode == .bisync && folder.bisyncState == .uninitialized)
+                )
+
                 Divider()
                 
                 Button("Show in Finder") {

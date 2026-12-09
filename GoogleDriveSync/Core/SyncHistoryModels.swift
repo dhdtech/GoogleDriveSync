@@ -13,11 +13,15 @@ enum SyncFileAction: String, Codable, CaseIterable, Sendable {
     case pendingUpload, pendingDelete, pendingRename
 }
 
-struct SyncFileEvent: Codable, Equatable, Sendable {
+struct SyncFileEvent: Codable, Equatable, Sendable, Identifiable {
     let path: String
     let action: SyncFileAction
     let size: Int64?
     let message: String?
+
+    var id: String {
+        "\(action.rawValue)|\(path)|\(message ?? "")|\(size ?? 0)"
+    }
 }
 
 struct SyncRunSummary: Codable, Equatable, Identifiable, Sendable {
