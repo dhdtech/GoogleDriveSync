@@ -42,3 +42,5 @@ rclone-amd64-bin
 # Scripts
 deploy.sh
 release.sh
+# SwiftPM
+.build/
