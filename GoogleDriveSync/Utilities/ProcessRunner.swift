@@ -97,11 +97,29 @@ actor ProcessRunner {
                 
                 do {
                     try process.run()
+
+                    // Drain both pipes while the child runs. Calling
+                    // waitUntilExit() before reading deadlocks as soon as the
+                    // child writes more than the pipe buffer, which is exactly
+                    // what `rclone help flags` does.
+                    let ioGroup = DispatchGroup()
+                    var stdoutData = Data()
+                    var stderrData = Data()
+
+                    ioGroup.enter()
+                    DispatchQueue.global(qos: .utility).async {
+                        stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+                        ioGroup.leave()
+                    }
+                    ioGroup.enter()
+                    DispatchQueue.global(qos: .utility).async {
+                        stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+                        ioGroup.leave()
+                    }
+
                     process.waitUntilExit()
-                    
-                    let stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-                    let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-                    
+                    ioGroup.wait()
+
                     let stdout = String(data: stdoutData, encoding: .utf8) ?? ""
                     let stderr = String(data: stderrData, encoding: .utf8) ?? ""
                     

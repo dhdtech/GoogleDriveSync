@@ -14,7 +14,7 @@ struct HistoryView: View {
 
     var body: some View {
         HSplitView {
-            VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 Picker("Filter", selection: $filter) {
                     Text("All").tag(HistoryFilter.all)
                     Text("Failed").tag(HistoryFilter.failed)
@@ -22,6 +22,7 @@ struct HistoryView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)
 
                 List(syncManager.recentRuns, selection: $selectedRunID) { run in
@@ -29,8 +30,9 @@ struct HistoryView: View {
                         .tag(run.id)
                 }
                 .listStyle(.inset)
+                .frame(maxHeight: .infinity)
             }
-            .frame(minWidth: 240, idealWidth: 280, maxWidth: 340)
+            .frame(minWidth: 240, idealWidth: 280, maxWidth: 340, maxHeight: .infinity, alignment: .top)
 
             Group {
                 if let run = selectedRun {
@@ -46,6 +48,9 @@ struct HistoryView: View {
             .frame(minWidth: 360)
         }
         .task { await syncManager.loadHistory(limit: limit) }
+        .onAppear {
+            Task { await syncManager.loadHistory(limit: limit) }
+        }
         .onChange(of: filter) { _, newValue in
             Task { await syncManager.setHistoryFilter(newValue, limit: limit) }
         }
