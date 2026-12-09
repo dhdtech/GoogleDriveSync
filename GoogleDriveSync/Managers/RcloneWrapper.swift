@@ -8,12 +8,6 @@
 
 import Foundation
 
-enum BisyncMode {
-    case normal
-    case initial
-    case resync
-}
-
 enum RcloneError: LocalizedError {
     case notInstalled
     case configurationFailed(String)
@@ -140,7 +134,19 @@ struct RcloneRemote: Identifiable, Equatable, Hashable {
 actor RcloneWrapper {
     private let rclonePath: String
     private let runner = ProcessRunner.shared
-    
+
+    private var cachedJSONLogSupport: Bool?
+
+    /// True when this rclone build accepts `--use-json-log`.
+    /// Probed once from `rclone help flags`; never inferred from a version number.
+    func supportsJSONLog() async -> Bool {
+        if let cachedJSONLogSupport { return cachedJSONLogSupport }
+        let result = try? await runner.run(rclonePath, arguments: ["help", "flags"])
+        let supported = result?.stdout.contains("--use-json-log") ?? false
+        cachedJSONLogSupport = supported
+        return supported
+    }
+
     init(rclonePath: String = AppSettings.defaultRclonePath) {
         self.rclonePath = rclonePath
     }
@@ -462,34 +468,31 @@ actor RcloneWrapper {
         destination: String,
         ignoredPatterns: [String] = [],
         dryRun: Bool = false,
+        isDrive: Bool = false,
+        logFileURL: URL? = nil,
         onProgress: (@Sendable (String) -> Void)? = nil
     ) async throws -> SyncResult {
-        var args = ["sync", source, destination, "--progress", "--stats-one-line"]
-        
-        for pattern in ignoredPatterns {
-            let trimmed = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty && !trimmed.hasPrefix("#") {
-                args.append(contentsOf: ["--exclude", trimmed])
-            }
-        }
-        
-        if dryRun {
-            args.append("--dry-run")
-        }
-        
+        let arguments = RcloneArguments.build(
+            operation: .sync(dryRun: dryRun),
+            source: source,
+            destination: destination,
+            ignoredPatterns: ignoredPatterns,
+            logFile: logFileURL?.path,
+            supportsJSONLog: await supportsJSONLog(),
+            isDrive: isDrive
+        )
+
         let startTime = Date()
-        
         let result: ProcessResult
         if let progressHandler = onProgress {
-            result = try await runner.runWithProgress(rclonePath, arguments: args) { output in
+            result = try await runner.runWithProgress(rclonePath, arguments: arguments) { output in
                 progressHandler(output)
             }
         } else {
-            result = try await runner.run(rclonePath, arguments: args)
+            result = try await runner.run(rclonePath, arguments: arguments)
         }
-        
         let duration = Date().timeIntervalSince(startTime)
-        
+
         if result.isSuccess {
             return SyncResult(
                 success: true,
@@ -498,9 +501,10 @@ actor RcloneWrapper {
                 duration: duration,
                 error: nil
             )
-        } else {
-            throw RcloneError.syncFailed(result.stderr)
         }
+
+        let message = result.stderr.isEmpty ? result.stdout : result.stderr
+        throw RcloneError.syncFailed(message)
     }
     
     func copy(
@@ -550,81 +554,43 @@ actor RcloneWrapper {
         ignoredPatterns: [String] = [],
         mode: BisyncMode,
         dryRun: Bool = false,
+        isDrive: Bool = false,
+        logFileURL: URL? = nil,
         onProgress: (@Sendable (String) -> Void)? = nil
     ) async throws -> SyncResult {
-        
-        var args = [
-            "bisync",
-            local,
-            remote,
-            "--progress",
-            "--stats-one-line",
-            "--resilient",
-            "--recover",
-            "--max-lock", "2m",
-            "--conflict-resolve", "newer"
-        ]
-
-        if mode == .initial {
-            args.append(contentsOf: [
-                "--resync-mode", "newer"
-            ])
-        }
-
-        for pattern in ignoredPatterns {
-            let trimmed = pattern.trimmingCharacters(
-                in: .whitespacesAndNewlines
-            )
-            
-            if !trimmed.isEmpty && !trimmed.hasPrefix("#") {
-                args.append(contentsOf: [
-                    "--exclude",
-                    trimmed
-                ])
-            }
-        }
-
-        if dryRun {
-            args.append("--dry-run")
-        }
+        let arguments = RcloneArguments.build(
+            operation: .bisync(mode: mode, dryRun: dryRun),
+            source: local,
+            destination: remote,
+            ignoredPatterns: ignoredPatterns,
+            logFile: logFileURL?.path,
+            supportsJSONLog: await supportsJSONLog(),
+            isDrive: isDrive
+        )
 
         let startTime = Date()
         let result: ProcessResult
-
         if let progressHandler = onProgress {
-            result = try await runner.runWithProgress(
-                rclonePath,
-                arguments: args
-            ) { output in
+            result = try await runner.runWithProgress(rclonePath, arguments: arguments) { output in
                 progressHandler(output)
             }
         } else {
-            result = try await runner.run(
-                rclonePath,
-                arguments: args
-            )
+            result = try await runner.run(rclonePath, arguments: arguments)
         }
-
         let duration = Date().timeIntervalSince(startTime)
 
         guard result.isSuccess else {
-            let errorMessage = result.stderr.isEmpty
-                ? result.stdout
-                : result.stderr
-
+            let message = result.stderr.isEmpty ? result.stdout : result.stderr
             if result.exitCode == 7 {
-                throw RcloneError.bisyncNeedsResync(errorMessage)
+                throw RcloneError.bisyncNeedsResync(message)
             }
-
-            throw RcloneError.syncFailed(errorMessage)
+            throw RcloneError.syncFailed(message)
         }
-
-        let combinedOutput = result.stdout + "\n" + result.stderr
 
         return SyncResult(
             success: true,
-            filesTransferred: parseFileCount(from: combinedOutput),
-            bytesTransferred: parseByteCount(from: combinedOutput),
+            filesTransferred: parseFileCount(from: result.stdout),
+            bytesTransferred: parseByteCount(from: result.stdout),
             duration: duration,
             error: nil
         )
