@@ -162,9 +162,12 @@ actor SyncHistoryStore {
             }
         }
 
+        let runDates = Dictionary(
+            uniqueKeysWithValues: kept.map { ($0.id.uuidString, $0.finishedAt) }
+        )
         let logFiles = (try? fileManager.contentsOfDirectory(
             at: logsDirectory,
-            includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]
+            includingPropertiesForKeys: [.fileSizeKey]
         )) ?? []
         var keptLogs: [(url: URL, size: Int64, date: Date)] = []
         for url in logFiles {
@@ -173,13 +176,11 @@ actor SyncHistoryStore {
                 try? fileManager.removeItem(at: url)
                 continue
             }
-            let values = try? url.resourceValues(
-                forKeys: [.fileSizeKey, .contentModificationDateKey]
-            )
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey])
             keptLogs.append((
                 url,
                 Int64(values?.fileSize ?? 0),
-                values?.contentModificationDate ?? .distantPast
+                runDates[id] ?? .distantPast
             ))
         }
 

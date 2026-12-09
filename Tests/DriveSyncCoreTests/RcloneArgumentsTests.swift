@@ -108,8 +108,12 @@ final class RcloneArgumentsTests: XCTestCase {
 
 private extension Array where Element == String {
     func containsPair(_ flag: String, _ value: String?) -> Bool {
-        guard let index = firstIndex(of: flag) else { return false }
-        guard let value else { return true }
-        return index + 1 < count && self[index + 1] == value
+        guard let value else { return contains(flag) }
+        for index in indices where self[index] == flag {
+            if index + 1 < count && self[index + 1] == value {
+                return true
+            }
+        }
+        return false
     }
 }
