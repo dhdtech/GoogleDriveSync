@@ -589,8 +589,8 @@ actor RcloneWrapper {
 
         return SyncResult(
             success: true,
-            filesTransferred: parseFileCount(from: result.stdout),
-            bytesTransferred: parseByteCount(from: result.stdout),
+            filesTransferred: parseFileCount(from: result.stdout + "\n" + result.stderr),
+            bytesTransferred: parseByteCount(from: result.stdout + "\n" + result.stderr),
             duration: duration,
             error: nil
         )

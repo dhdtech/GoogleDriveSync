@@ -154,6 +154,7 @@ class SyncManager: ObservableObject {
         Task {
             await checkRcloneInstallation()
             await refreshRemotes()
+            try? await historyStore.pruneIfNeeded()
             await clearStaleReconnectState()
             scheduleSync()
             
@@ -628,8 +629,14 @@ class SyncManager: ObservableObject {
             thrown = error
         }
 
-        let logText = try? String(contentsOf: logURL, encoding: .utf8)
-        let parsed = logText.map(RcloneLogParser.parse) ?? ParsedLog()
+        let parsedResult: (parsed: ParsedLog, text: String?)? = await Task.detached(priority: .utility) {
+            guard let text = try? String(contentsOf: logURL, encoding: .utf8) else {
+                return nil
+            }
+            return (RcloneLogParser.parse(text), text)
+        }.value
+        let parsed = parsedResult?.parsed ?? ParsedLog()
+        let logText = parsedResult?.text
         let finishedAt = Date()
 
         let outcome: SyncOutcome
@@ -792,7 +799,23 @@ class SyncManager: ObservableObject {
                 return
             }
             attemptNumber += 1
-            guard await waitDuringBackoff(seconds: delay) else { return }
+            guard await waitDuringBackoff(seconds: delay) else {
+                let now = Date()
+                let cancelled = Attempt(
+                    runID: UUID(),
+                    attemptNumber: attemptNumber + 1,
+                    startedAt: now,
+                    finishedAt: now,
+                    syncResult: nil,
+                    error: nil,
+                    parsed: ParsedLog(),
+                    logText: nil,
+                    outcome: .cancelled,
+                    errorSummary: nil
+                )
+                await record(cancelled, folderID: folderID, trigger: .retry)
+                return
+            }
         }
     }
 
@@ -806,6 +829,13 @@ class SyncManager: ObservableObject {
 
         if !wasCancelled {
             lastSyncDate = Date()
+        }
+
+        if wasCancelled {
+            for index in folders.indices where folders[index].lastSyncStatus == .syncing {
+                folders[index].lastSyncStatus = .idle
+                folders[index].lastError = nil
+            }
         }
 
         saveFolders()
@@ -870,10 +900,24 @@ class SyncManager: ObservableObject {
         ) else { return }
 
         await record(attempt, folderID: folderID, trigger: .check)
+
+        if attempt.outcome == .failed,
+           let index = folders.firstIndex(where: { $0.id == folderID }) {
+            folders[index].lastSyncStatus = .error
+            folders[index].lastError = attempt.errorSummary
+            if let error = attempt.error {
+                noteSyncFailure(error, remoteName: folders[index].remoteName)
+            }
+            saveFolders()
+        }
     }
 
     var historyRootURL: URL {
         historyStore.baseDirectory
+    }
+
+    var logsRootURL: URL {
+        historyStore.logsDirectory
     }
 
     // MARK: - Timer

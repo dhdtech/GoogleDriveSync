@@ -80,6 +80,10 @@ actor SyncHistoryStore {
                     .appendingPathComponent("\(summary.id.uuidString).log")
                 try rawLogText.write(to: logURL, atomically: true, encoding: .utf8)
             }
+        } else {
+            let logURL = logsDirectory
+                .appendingPathComponent("\(summary.id.uuidString).log")
+            try? fileManager.removeItem(at: logURL)
         }
 
         try prune()

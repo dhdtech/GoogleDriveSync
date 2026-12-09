@@ -1015,7 +1015,7 @@ struct GeneralSettingsView: View {
                         title: "GitHub",
                         systemImage: "chevron.left.forwardslash.chevron.right",
                         iconColor: .primary,
-                        urlString: "https://github.com/saihgupr/GoogleDriveSync"
+                        urlString: "https://github.com/dhdtech/GoogleDriveSync"
                     )
 
                     Divider()

@@ -88,7 +88,7 @@ struct HistoryView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(run.folderName)
                         .font(.headline)
-                    Text("\(run.trigger.rawValue.capitalized) · attempt \(run.attempt) · \(run.startedAt.formatted(date: .abbreviated, time: .standard))")
+                    Text("\(run.trigger.rawValue.capitalized) · attempt \(run.attempt) · \(durationText(for: run))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -120,6 +120,14 @@ struct HistoryView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
+                if run.trigger == .check {
+                    let uploads = details.filter { $0.action == .pendingUpload }
+                    let deletes = details.filter { $0.action == .pendingDelete }
+                    let bytes = uploads.compactMap(\.size).reduce(0, +)
+                    Text("\(uploads.count) to upload, \(deletes.count) to delete, \(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Table(details) {
                     TableColumn("File", value: \.path)
                     TableColumn("Action") { event in
@@ -146,11 +154,13 @@ struct HistoryView: View {
                     .disabled(syncManager.isSyncing)
                 }
 
-                Button("Retry") {
-                    guard let folder = syncManager.folders.first(where: { $0.id == run.folderID }) else { return }
-                    Task { await syncManager.syncFolder(folder) }
+                if run.trigger != .check {
+                    Button("Retry") {
+                        guard let folder = syncManager.folders.first(where: { $0.id == run.folderID }) else { return }
+                        Task { await syncManager.syncFolder(folder) }
+                    }
+                    .disabled(syncManager.isSyncing)
                 }
-                .disabled(syncManager.isSyncing)
 
                 Button("Copy Error") {
                     NSPasteboard.general.clearContents()
@@ -165,7 +175,7 @@ struct HistoryView: View {
                 }
 
                 Button("Reveal Logs Folder") {
-                    NSWorkspace.shared.open(syncManager.historyRootURL)
+                    NSWorkspace.shared.open(syncManager.logsRootURL)
                 }
 
                 Spacer()
@@ -173,6 +183,14 @@ struct HistoryView: View {
             .controlSize(.small)
         }
         .padding()
+    }
+
+    private func durationText(for run: SyncRunSummary) -> String {
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.hour, .minute, .second]
+        formatter.unitsStyle = .abbreviated
+        let seconds = max(0, run.finishedAt.timeIntervalSince(run.startedAt))
+        return formatter.string(from: seconds) ?? ""
     }
 
     private func copyText(for run: SyncRunSummary) -> String {

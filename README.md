@@ -192,7 +192,7 @@ GoogleDriveSync uses rclone's filtering system to exclude files and directories.
 
 **Watch It Happen**: The menu bar shows live sync status with progress, transfer speeds, and file counts so you know exactly what's happening.
 
-**Automatic Syncing**: Set up automatic sync intervals in Settings. Choose from 30 seconds, 1 min, 5 min, 15 min, 30 min, 1 hour, 4 hours, or daily. Or keep it manual if you prefer.
+**Automatic Syncing**: Set up automatic sync intervals in Settings. Choose from 30 seconds, 1 minute, 5 minutes, 15 minutes, 30 minutes, hourly, or daily. Or keep it manual if you prefer.
 
 ## Support & Feedback
 
