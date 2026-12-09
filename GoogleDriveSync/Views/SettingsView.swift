@@ -9,6 +9,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject var syncManager: SyncManager
+    @ObservedObject private var router = AppRouter.shared
     @State private var selectedTab = 0
     
     var body: some View {
@@ -30,12 +31,21 @@ struct SettingsView: View {
                     Label("General", systemImage: "gear")
                 }
                 .tag(2)
+
+            HistoryView()
+                .tabItem {
+                    Label("History", systemImage: "clock.arrow.circlepath")
+                }
+                .tag(3)
         }
         .focusEffectDisabled()
         .background(ToolbarFocusSuppressor(selectedTab: selectedTab))
-        .frame(width: 500, height: 450)
+        .frame(width: 640, height: 540)
         .padding(.bottom, 20)
         .onAppear {
+            if let tab = router.takePendingTab() {
+                selectedTab = tab
+            }
             if syncManager.requestedReconnectRemote != nil {
                 selectedTab = 1
             }
@@ -43,6 +53,11 @@ struct SettingsView: View {
         .onChange(of: syncManager.requestedReconnectRemote) { _, remote in
             if remote != nil {
                 selectedTab = 1
+            }
+        }
+        .onChange(of: router.pendingTab) { _, _ in
+            if let tab = router.takePendingTab() {
+                selectedTab = tab
             }
         }
     }

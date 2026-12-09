@@ -65,9 +65,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         // Handle notification tap
         if response.notification.request.content.categoryIdentifier == "SYNC_ERROR" {
-            // In a real app, we might want to open a logs view or the specific folder
-            // For now, opening the main window/settings is a reasonable default
-            // Since this is a menu bar app, we might need a way to open the window
+            AppRouter.shared.openSettingsTab(3)
+            NSApp.activate(ignoringOtherApps: true)
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
         }
         completionHandler()
     }

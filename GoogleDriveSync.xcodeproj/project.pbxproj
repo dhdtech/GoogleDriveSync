@@ -19,6 +19,8 @@
 		4A123456000C /* AddAccountSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A123455000C /* AddAccountSheet.swift */; };
 		4A123456000D /* DriveAccountConnector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A123455000D /* DriveAccountConnector.swift */; };
 		4A1234560016 /* MenuBarIconFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1234550016 /* MenuBarIconFactory.swift */; };
+		4A1234560017 /* AppRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1234550017 /* AppRouter.swift */; };
+		4A1234560018 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1234550018 /* HistoryView.swift */; };
 		4A1234560009 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4A1234550009 /* Assets.xcassets */; };
 		4A1234560010 /* SyncHistoryModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1234550010 /* SyncHistoryModels.swift */; };
 		4A1234560011 /* RcloneLogParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1234550011 /* RcloneLogParser.swift */; };
@@ -42,6 +44,8 @@
 		4A123455000C /* AddAccountSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddAccountSheet.swift; sourceTree = "<group>"; };
 		4A123455000D /* DriveAccountConnector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DriveAccountConnector.swift; sourceTree = "<group>"; };
 		4A1234550016 /* MenuBarIconFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarIconFactory.swift; sourceTree = "<group>"; };
+		4A1234550017 /* AppRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRouter.swift; sourceTree = "<group>"; };
+		4A1234550018 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		4A1234550009 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4A123455000A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		4A123455000B /* GoogleDriveSync.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GoogleDriveSync.entitlements; sourceTree = "<group>"; };
@@ -102,6 +106,7 @@
 				4A1234550002 /* MenuBarView.swift */,
 				4A1234550003 /* SettingsView.swift */,
 				4A123455000C /* AddAccountSheet.swift */,
+				4A1234550018 /* HistoryView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -113,6 +118,7 @@
 				4A1234550005 /* RcloneWrapper.swift */,
 				4A123455000D /* DriveAccountConnector.swift */,
 				4A1234550016 /* MenuBarIconFactory.swift */,
+				4A1234550017 /* AppRouter.swift */,
 			);
 			path = Managers;
 			sourceTree = "<group>";
@@ -227,8 +233,10 @@
 				4A1234560008 /* ProcessRunner.swift in Sources */,
 				4A123456000E /* ClickableCursor.swift in Sources */,
 				4A123456000C /* AddAccountSheet.swift in Sources */,
+				4A1234560018 /* HistoryView.swift in Sources */,
 				4A123456000D /* DriveAccountConnector.swift in Sources */,
 				4A1234560016 /* MenuBarIconFactory.swift in Sources */,
+				4A1234560017 /* AppRouter.swift in Sources */,
 				4A1234560010 /* SyncHistoryModels.swift in Sources */,
 				4A1234560011 /* RcloneLogParser.swift in Sources */,
 				4A1234560012 /* SyncHistoryStore.swift in Sources */,

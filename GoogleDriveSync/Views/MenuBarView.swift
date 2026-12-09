@@ -174,6 +174,16 @@ struct MenuBarView: View {
                         .buttonStyle(.plain)
                         .pointingHandCursor()
                     }
+
+                    Button("View in History") {
+                        AppRouter.shared.openSettingsTab(3)
+                        NSApp.activate(ignoringOtherApps: true)
+                        openSettings()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .pointingHandCursor()
                 }
                 .padding(10)
                 .background(Color.red.opacity(0.1))
@@ -335,6 +345,18 @@ struct MenuBarView: View {
             .pointingHandCursor()
             .disabled(syncManager.isSyncing || syncManager.folders.isEmpty)
             
+            Button {
+                AppRouter.shared.openSettingsTab(3)
+                NSApp.activate(ignoringOtherApps: true)
+                openSettings()
+            } label: {
+                Label("Sync History...", systemImage: "clock.arrow.circlepath")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .pointingHandCursor()
+
             Button {
                 NSApp.activate(ignoringOtherApps: true)
                 openSettings()

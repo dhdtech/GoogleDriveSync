@@ -849,6 +849,10 @@ class SyncManager: ObservableObject {
         historyStore.logURL(for: runID)
     }
 
+    var historyRootURL: URL {
+        historyStore.baseDirectory
+    }
+
     // MARK: - Timer
 
     private func scheduleSync() {
