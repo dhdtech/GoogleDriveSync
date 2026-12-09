@@ -12,6 +12,7 @@ import UserNotifications
 @main
 struct GoogleDriveSyncApp: App {
     @StateObject private var syncManager = SyncManager()
+    @StateObject private var updater = UpdaterController()
     @Environment(\.openSettings) private var openSettings
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     
@@ -19,6 +20,7 @@ struct GoogleDriveSyncApp: App {
         MenuBarExtra {
             MenuBarView()
                 .environmentObject(syncManager)
+                .environmentObject(updater)
         } label: {
             Image(nsImage: syncManager.menuBarImage)
         }
@@ -27,6 +29,7 @@ struct GoogleDriveSyncApp: App {
         Settings {
             SettingsView()
                 .environmentObject(syncManager)
+                .environmentObject(updater)
         }
     }
 }

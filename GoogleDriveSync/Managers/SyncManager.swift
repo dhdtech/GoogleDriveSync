@@ -13,16 +13,6 @@ import ServiceManagement
 
 @MainActor
 class SyncManager: ObservableObject {
-    
-    struct GitHubRelease: Codable {
-        let tagName: String
-        let htmlUrl: String
-        
-        enum CodingKeys: String, CodingKey {
-            case tagName = "tag_name"
-            case htmlUrl = "html_url"
-        }
-    }
 
     // MARK: - Published State
     
@@ -169,10 +159,6 @@ class SyncManager: ObservableObject {
             
             if settings.syncOnLaunch && !folders.isEmpty {
                 await syncAll(trigger: .manual)
-            }
-            
-            if settings.checkUpdatesAutomatically {
-                performAutomaticUpdateCheck()
             }
         }
     }
@@ -1018,82 +1004,5 @@ class SyncManager: ObservableObject {
         } catch {
             print("Failed to update launch at login: \(error)")
         }
-    }
-    // MARK: - Updates
-    
-    private func performAutomaticUpdateCheck() {
-        Task {
-            do {
-                let (isAvailable, latestVersion, _) = try await checkForUpdates()
-                if isAvailable {
-                    await sendUpdateNotification(version: latestVersion)
-                }
-            } catch {
-                print("Failed to check for updates: \(error)")
-            }
-        }
-    }
-    
-    private func sendUpdateNotification(version: String) async {
-        let content = UNMutableNotificationContent()
-        content.title = "Update Available"
-        content.body = "Version \(version) is available on GitHub."
-        content.sound = .default
-        
-        // Use a fixed identifier to avoid spamming the user if they don't update
-        let request = UNNotificationRequest(
-            identifier: "UPDATE_AVAILABLE",
-            content: content,
-            trigger: nil
-        )
-        
-        try? await UNUserNotificationCenter.current().add(request)
-    }
-    
-    /// Check for updates via GitHub API
-    /// Returns: (isUpdateAvailable, latestVersion, releaseURL)
-    func checkForUpdates() async throws -> (Bool, String, URL?) {
-        let repoName = "GoogleDriveSync"
-        let url = URL(string: "https://api.github.com/repos/saihgupr/\(repoName)/releases/latest")!
-        var request = URLRequest(url: url)
-        request.setValue("application/vnd.github.v3+json", forHTTPHeaderField: "Accept")
-        
-        let currentVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
-        request.setValue("\(repoName)/\(currentVersion)", forHTTPHeaderField: "User-Agent")
-        
-        let (data, response) = try await URLSession.shared.data(for: request)
-        
-        if let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode != 200 {
-            print("Update check failed with status code: \(httpResponse.statusCode)")
-            if httpResponse.statusCode == 404 {
-                print("No 'Latest' release found on GitHub. Make sure your release is not marked as a draft or pre-release.")
-            }
-            throw URLError(.badServerResponse)
-        }
-        
-        let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
-        
-        let latestVersion = release.tagName.replacingOccurrences(of: "v", with: "")
-        
-        let isUpdateAvailable = compareVersions(latest: latestVersion, current: currentVersion)
-        
-        return (isUpdateAvailable, release.tagName, URL(string: release.htmlUrl))
-    }
-    
-    private func compareVersions(latest: String, current: String) -> Bool {
-        let latestComponents = latest.split(separator: ".").compactMap { Int($0) }
-        let currentComponents = current.split(separator: ".").compactMap { Int($0) }
-        
-        let maxCount = max(latestComponents.count, currentComponents.count)
-        
-        for i in 0..<maxCount {
-            let v1 = i < latestComponents.count ? latestComponents[i] : 0
-            let v2 = i < currentComponents.count ? currentComponents[i] : 0
-            
-            if v1 > v2 { return true }
-            if v1 < v2 { return false }
-        }
-        
-        return false
     }
 }

@@ -30,5 +30,15 @@
 	<string>Copyright © 2026 saihgupr. All rights reserved.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>SUFeedURL</key>
+	<string>https://github.com/dhdtech/GoogleDriveSync/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>2GYIrRkbASU3cDSC9FXTMii9UF12KyMZeo2tJWJy7NE=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUAllowsAutomaticUpdates</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
 </dict>
 </plist>

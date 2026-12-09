@@ -28,6 +28,8 @@
 		4A1234560013 /* RetryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1234550013 /* RetryPolicy.swift */; };
 		4A1234560014 /* RcloneArguments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1234550014 /* RcloneArguments.swift */; };
 		4A1234560015 /* SyncInterval.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1234550015 /* SyncInterval.swift */; };
+		4A1234560019 /* UpdaterController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1234550019 /* UpdaterController.swift */; };
+		4A123456001A /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 4A12345B0001 /* Sparkle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -55,6 +57,7 @@
 		4A1234550013 /* RetryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetryPolicy.swift; sourceTree = "<group>"; };
 		4A1234550014 /* RcloneArguments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RcloneArguments.swift; sourceTree = "<group>"; };
 		4A1234550015 /* SyncInterval.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncInterval.swift; sourceTree = "<group>"; };
+		4A1234550019 /* UpdaterController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdaterController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -62,6 +65,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4A123456001A /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -115,6 +119,7 @@
 			isa = PBXGroup;
 			children = (
 				4A1234550004 /* SyncManager.swift */,
+				4A1234550019 /* UpdaterController.swift */,
 				4A1234550005 /* RcloneWrapper.swift */,
 				4A123455000D /* DriveAccountConnector.swift */,
 				4A1234550016 /* MenuBarIconFactory.swift */,
@@ -198,6 +203,9 @@
 				Base,
 			);
 			mainGroup = 4A1234510001;
+			packageReferences = (
+				4A12345A0001 /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
 			productRefGroup = 4A1234520002 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -243,10 +251,30 @@
 				4A1234560013 /* RetryPolicy.swift in Sources */,
 				4A1234560014 /* RcloneArguments.swift in Sources */,
 				4A1234560015 /* SyncInterval.swift in Sources */,
+				4A1234560019 /* UpdaterController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		4A12345A0001 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.10.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		4A12345B0001 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4A12345A0001 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
 
 /* Begin XCBuildConfiguration section */
 		4A1234580001 /* Debug */ = {
