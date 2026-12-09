@@ -642,7 +642,7 @@ class SyncManager: ObservableObject {
         }
 
         let cleanedError = thrown.map {
-            RcloneError.cleanErrorMessage($0.localizedDescription)
+            RcloneWrapper.cleanErrorMessage($0.localizedDescription)
         }
         let errorSummary = parsed.errorSummary ?? cleanedError
 
