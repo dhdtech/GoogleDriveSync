@@ -910,6 +910,14 @@ class SyncManager: ObservableObject {
             }
             saveFolders()
         }
+
+        if attempt.outcome == .checkComplete,
+           let index = folders.firstIndex(where: { $0.id == folderID }),
+           folders[index].lastSyncStatus == .error {
+            folders[index].lastSyncStatus = .idle
+            folders[index].lastError = nil
+            saveFolders()
+        }
     }
 
     var historyRootURL: URL {
