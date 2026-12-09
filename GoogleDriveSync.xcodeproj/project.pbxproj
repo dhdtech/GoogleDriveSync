@@ -175,6 +175,9 @@
 			dependencies = (
 			);
 			name = GoogleDriveSync;
+			packageProductDependencies = (
+				4A12345B0001 /* Sparkle */,
+			);
 			productName = GoogleDriveSync;
 			productReference = 4A1234540001 /* GoogleDriveSync.app */;
 			productType = "com.apple.product-type.application";
