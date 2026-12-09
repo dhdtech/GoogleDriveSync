@@ -83,6 +83,26 @@ jobs:
           set -euo pipefail
           APP=$(find build/Build/Products/Release -maxdepth 1 -name 'GoogleDriveSync.app' | head -1)
           test -n "$APP"
+
+          # Sparkle ships its updater, Autoupdate and XPC services signed by Sparkle's
+          # own certificate. Notarization rejects any nested binary that is not signed
+          # with our Developer ID and a secure timestamp, so re-sign them inside-out
+          # before signing the app bundle.
+          SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+          if [ -d "$SPARKLE" ]; then
+            for item in \
+              "$SPARKLE/Versions/B/XPCServices/Downloader.xpc" \
+              "$SPARKLE/Versions/B/XPCServices/Installer.xpc" \
+              "$SPARKLE/Versions/B/Updater.app" \
+              "$SPARKLE/Versions/B/Autoupdate" \
+              "$SPARKLE/Versions/B/Sparkle" \
+              "$SPARKLE"; do
+              codesign --force --options runtime --timestamp \
+                --preserve-metadata=entitlements \
+                --sign "Developer ID Application" "$item"
+            done
+          fi
+
           mkdir -p "$RUNNER_TEMP/rclone"
           curl -sL -o "$RUNNER_TEMP/rclone/arm64.zip" \
             https://downloads.rclone.org/v1.75.0/rclone-v1.75.0-osx-arm64.zip
