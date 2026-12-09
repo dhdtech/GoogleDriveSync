@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.2.4] - 2026-12-09
+
+### Added
+- Pause/resume automatic syncs with a next-run countdown in the menu bar.
+- Auto-suggest ignoring `node_modules`, `.venv`, `.git` and other heavy folders when adding a folder.
+- Bulk-delete guard that pauses before more than 100 remote deletions and requires explicit approval.
+- Optional pause on battery and bandwidth limit, both off by default.
+
 ## [1.2.1] - 2026-12-09
 
 ### Added

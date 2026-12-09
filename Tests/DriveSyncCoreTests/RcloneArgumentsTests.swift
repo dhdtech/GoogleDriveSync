@@ -104,6 +104,53 @@ final class RcloneArgumentsTests: XCTestCase {
         XCTAssertTrue(args.containsPair("--exclude", "*.tmp"))
         XCTAssertEqual(args.filter { $0 == "--exclude" }.count, 2)
     }
+
+    func testBandwidthAndDeleteLimits() {
+        let args = RcloneArguments.build(
+            operation: .sync(dryRun: false),
+            source: "/local",
+            destination: "gdrive:backup",
+            ignoredPatterns: [],
+            logFile: nil,
+            supportsJSONLog: false,
+            isDrive: false,
+            bandwidthLimit: "10M",
+            maxDeletes: 100
+        )
+
+        XCTAssertTrue(args.containsPair("--bwlimit", "10M"))
+        XCTAssertTrue(args.containsPair("--max-delete", "100"))
+    }
+
+    func testNoLimitsByDefault() {
+        let args = RcloneArguments.build(
+            operation: .sync(dryRun: false),
+            source: "/local",
+            destination: "gdrive:backup",
+            ignoredPatterns: [],
+            logFile: nil,
+            supportsJSONLog: false,
+            isDrive: false
+        )
+
+        XCTAssertFalse(args.contains("--bwlimit"))
+        XCTAssertFalse(args.contains("--max-delete"))
+    }
+
+    func testDryRunOmitsMaxDeletes() {
+        let args = RcloneArguments.build(
+            operation: .sync(dryRun: true),
+            source: "/local",
+            destination: "gdrive:backup",
+            ignoredPatterns: [],
+            logFile: nil,
+            supportsJSONLog: false,
+            isDrive: false,
+            maxDeletes: 100
+        )
+
+        XCTAssertFalse(args.contains("--max-delete"))
+    }
 }
 
 private extension Array where Element == String {

@@ -523,7 +523,7 @@ struct AddFolderSheet: View {
                                 .fixedSize(horizontal: false, vertical: true)
 
                             Button("Add node_modules, .venv and venv to ignored patterns") {
-                                appendLargeFolderExcludes()
+                                appendLargeFolderExcludes(scan.heavyDirectories)
                             }
                             .controlSize(.small)
 
@@ -534,6 +534,25 @@ struct AddFolderSheet: View {
                         }
                     } header: {
                         Text("Large Folder Warning")
+                    }
+                }
+
+                if let scan = largeScan, !scan.heavyDirectories.isEmpty, !scan.requiresApproval {
+                    Section {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label("Heavy folders detected", systemImage: "folder.badge.minus")
+                                .foregroundStyle(.orange)
+                            Text("Found \(scan.heavyDirectories.joined(separator: ", ")). Ignoring them keeps syncs fast.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button("Add them to ignored patterns") {
+                                appendLargeFolderExcludes(scan.heavyDirectories)
+                            }
+                            .controlSize(.small)
+                        }
+                    } header: {
+                        Text("Suggested Exclusions")
                     }
                 }
             }
@@ -626,12 +645,14 @@ struct AddFolderSheet: View {
         }
     }
 
-    private func appendLargeFolderExcludes() {
+    private func appendLargeFolderExcludes(_ names: [String]) {
+        let patterns = names.isEmpty
+            ? ["node_modules", ".venv", "venv", "__pycache__", ".git", "Pods", "DerivedData", ".build"]
+            : names
         var lines = ignoredPatternsText
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-        for pattern in ["node_modules", ".venv", "venv", "__pycache__"]
-        where !lines.contains(pattern) {
+        for pattern in patterns where !pattern.isEmpty && !lines.contains(pattern) {
             lines.append(pattern)
         }
         ignoredPatternsText = lines.filter { !$0.isEmpty }.joined(separator: "\n")
@@ -748,7 +769,7 @@ struct EditFolderSheet: View {
                                 .fixedSize(horizontal: false, vertical: true)
 
                             Button("Add node_modules, .venv and venv to ignored patterns") {
-                                appendLargeFolderExcludes()
+                                appendLargeFolderExcludes(scan.heavyDirectories)
                             }
                             .controlSize(.small)
 
@@ -759,6 +780,25 @@ struct EditFolderSheet: View {
                         }
                     } header: {
                         Text("Large Folder Warning")
+                    }
+                }
+
+                if let scan = largeScan, !scan.heavyDirectories.isEmpty, !scan.requiresApproval {
+                    Section {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label("Heavy folders detected", systemImage: "folder.badge.minus")
+                                .foregroundStyle(.orange)
+                            Text("Found \(scan.heavyDirectories.joined(separator: ", ")). Ignoring them keeps syncs fast.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button("Add them to ignored patterns") {
+                                appendLargeFolderExcludes(scan.heavyDirectories)
+                            }
+                            .controlSize(.small)
+                        }
+                    } header: {
+                        Text("Suggested Exclusions")
                     }
                 }
             }
@@ -863,12 +903,14 @@ struct EditFolderSheet: View {
         }
     }
 
-    private func appendLargeFolderExcludes() {
+    private func appendLargeFolderExcludes(_ names: [String]) {
+        let patterns = names.isEmpty
+            ? ["node_modules", ".venv", "venv", "__pycache__", ".git", "Pods", "DerivedData", ".build"]
+            : names
         var lines = ignoredPatternsText
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-        for pattern in ["node_modules", ".venv", "venv", "__pycache__"]
-        where !lines.contains(pattern) {
+        for pattern in patterns where !pattern.isEmpty && !lines.contains(pattern) {
             lines.append(pattern)
         }
         ignoredPatternsText = lines.filter { !$0.isEmpty }.joined(separator: "\n")
@@ -1153,6 +1195,9 @@ struct GeneralSettingsView: View {
                 }
                 
                 Toggle("Sync when app launches", isOn: $syncManager.settings.syncOnLaunch)
+
+                Toggle("Pause automatic syncs", isOn: $syncManager.settings.pauseScheduledSyncs)
+                Toggle("Pause automatic syncs on battery", isOn: $syncManager.settings.pauseOnBattery)
             } header: {
                 Text("Sync Schedule")
             }
@@ -1166,7 +1211,29 @@ struct GeneralSettingsView: View {
             } header: {
                 Text("App Behavior")
             }
-            
+
+            Section {
+                Toggle("Limit bandwidth", isOn: $syncManager.settings.bandwidthLimitEnabled)
+                if syncManager.settings.bandwidthLimitEnabled {
+                    Stepper(
+                        "Maximum \(syncManager.settings.bandwidthLimitMBps) MB/s",
+                        value: $syncManager.settings.bandwidthLimitMBps,
+                        in: 1...1000
+                    )
+                }
+
+                Toggle("Guard bulk deletions", isOn: $syncManager.settings.deleteGuardEnabled)
+                if syncManager.settings.deleteGuardEnabled {
+                    Stepper(
+                        "Maximum deletions per sync: \(syncManager.settings.deleteThreshold)",
+                        value: $syncManager.settings.deleteThreshold,
+                        in: 1...10000
+                    )
+                }
+            } header: {
+                Text("Limits")
+            }
+
             Section {
                 Toggle(
                     "Automatically check for updates",

@@ -23,6 +23,9 @@ struct MenuBarView: View {
             // Large-folder approvals awaiting the user
             approvalBanner
 
+            // Bulk-delete approvals awaiting the user
+            deleteApprovalBanner
+
             // Progress (only shows when syncing)
             progressSection
             
@@ -68,6 +71,20 @@ struct MenuBarView: View {
                 Text(syncManager.statusText)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+
+                Group {
+                    if syncManager.settings.pauseScheduledSyncs {
+                        Text("Automatic syncs paused")
+                    } else if syncManager.isPausedForBattery {
+                        Text("Paused on battery")
+                    } else if let next = syncManager.nextScheduledSyncDate {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Text("Next sync in \(countdown(to: next, now: context.date))")
+                        }
+                    }
+                }
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
             }
             
             Spacer()
@@ -151,6 +168,52 @@ struct MenuBarView: View {
 
                         Button("Exclude node_modules/.venv") {
                             syncManager.addLargeFolderExcludes(folder)
+                            Task { await syncManager.syncFolder(folder) }
+                        }
+                        .controlSize(.small)
+                    }
+                }
+                .padding(10)
+                .background(Color.orange.opacity(0.1))
+                .cornerRadius(8)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.orange.opacity(0.3), lineWidth: 1)
+                )
+            }
+        }
+        .padding(.top, 8)
+    }
+
+    private var deleteApprovalBanner: some View {
+        let blocked = syncManager.folders.filter {
+            syncManager.foldersNeedingDeleteApproval.contains($0.id)
+        }
+        return VStack(alignment: .leading, spacing: 6) {
+            ForEach(blocked) { folder in
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Delete limit reached", systemImage: "trash.slash")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.orange)
+
+                    Text("\(folder.displayName) needs more deletions than the \(syncManager.settings.deleteThreshold) allowed.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    HStack(spacing: 8) {
+                        Button("Preview Deletions") {
+                            Task {
+                                await syncManager.checkForChanges(folder)
+                                AppRouter.shared.openSettingsTab(3)
+                                NSApp.activate(ignoringOtherApps: true)
+                                openSettings()
+                            }
+                        }
+                        .controlSize(.small)
+
+                        Button("Allow Once & Sync") {
+                            syncManager.approveDeletions(folder)
                             Task { await syncManager.syncFolder(folder) }
                         }
                         .controlSize(.small)
@@ -287,6 +350,14 @@ struct MenuBarView: View {
         .padding(.top, 8)
     }
     
+    private func countdown(to date: Date, now: Date) -> String {
+        let seconds = max(0, Int(date.timeIntervalSince(now)))
+        if seconds < 60 { return "\(seconds)s" }
+        let minutes = seconds / 60
+        if minutes < 60 { return "\(minutes)m \(seconds % 60)s" }
+        return "\(minutes / 60)h \(minutes % 60)m"
+    }
+
     private var statusColor: Color {
         if !syncManager.isRcloneInstalled {
             return .red
@@ -294,7 +365,7 @@ struct MenuBarView: View {
             return .orange
         } else if syncManager.folders.contains(where: { $0.lastSyncStatus == .error }) {
             return .red
-        } else if !syncManager.foldersNeedingApproval.isEmpty {
+        } else if !syncManager.foldersNeedingApproval.isEmpty || !syncManager.foldersNeedingDeleteApproval.isEmpty {
             return .orange
         } else {
             return .green
@@ -391,6 +462,19 @@ struct MenuBarView: View {
             .buttonStyle(.plain)
             .pointingHandCursor()
             .disabled(syncManager.isSyncing || syncManager.folders.isEmpty)
+
+            Button {
+                syncManager.toggleScheduledPause()
+            } label: {
+                Label(
+                    syncManager.settings.pauseScheduledSyncs ? "Resume Syncs" : "Pause Syncs",
+                    systemImage: syncManager.settings.pauseScheduledSyncs ? "play.circle" : "pause.circle"
+                )
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .pointingHandCursor()
             
             Button {
                 AppRouter.shared.openSettingsTab(3)

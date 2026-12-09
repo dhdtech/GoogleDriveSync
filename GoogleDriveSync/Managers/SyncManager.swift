@@ -10,6 +10,7 @@ import Foundation
 import SwiftUI
 import UserNotifications
 import ServiceManagement
+import IOKit.ps
 
 @MainActor
 class SyncManager: ObservableObject {
@@ -24,6 +25,8 @@ class SyncManager: ObservableObject {
     @Published var isSyncing: Bool = false
     @Published var currentSyncFolder: SyncFolder?
     @Published var lastSyncDate: Date?
+    @Published var nextScheduledSyncDate: Date?
+    @Published var isPausedForBattery = false
     @Published var syncProgress: String = ""
     @Published var syncProgressPercent: Double? = nil  // 0.0 to 1.0
     @Published private(set) var syncCancelled: Bool = false
@@ -57,7 +60,7 @@ class SyncManager: ObservableObject {
             return "exclamationmark.icloud"
         } else if isSyncing {
             return "arrow.triangle.2.circlepath.icloud"
-        } else if !foldersNeedingApproval.isEmpty {
+        } else if !foldersNeedingApproval.isEmpty || !foldersNeedingDeleteApproval.isEmpty {
             return "exclamationmark.icloud"
         } else if enabledFolders.contains(where: { $0.lastSyncStatus == .error }) {
             return "xmark.icloud"
@@ -72,7 +75,7 @@ class SyncManager: ObservableObject {
             isSyncing: isSyncing,
             hasFolderError: enabledFolders.contains { $0.lastSyncStatus == .error },
             needsReconnect: !accountsNeedingReconnect.isEmpty,
-            needsApproval: !foldersNeedingApproval.isEmpty
+            needsApproval: !foldersNeedingApproval.isEmpty || !foldersNeedingDeleteApproval.isEmpty
         )
     }
 
@@ -95,6 +98,9 @@ class SyncManager: ObservableObject {
             } else if !foldersNeedingApproval.isEmpty {
                 let count = foldersNeedingApproval.count
                 return "\(count) folder\(count == 1 ? "" : "s") need\(count == 1 ? "s" : "") approval"
+            } else if !foldersNeedingDeleteApproval.isEmpty {
+                let count = foldersNeedingDeleteApproval.count
+                return "\(count) folder(s) need delete approval"
             } else if let lastSync = lastSyncDate {
                 let formatter = RelativeDateTimeFormatter()
                 formatter.unitsStyle = .abbreviated
@@ -118,6 +124,10 @@ class SyncManager: ObservableObject {
     @Published var foldersNeedingApproval: Set<UUID> = []
     private var largeFolderScanCache: [UUID: LargeFolderScan] = [:]
     private var notifiedLargeFolders: Set<UUID> = []
+
+    @Published var foldersNeedingDeleteApproval: Set<UUID> = []
+    private var deleteOverride: Set<UUID> = []
+    private var notifiedDeleteLimits: Set<UUID> = []
 
     // MARK: - Initialization
     
@@ -447,6 +457,28 @@ class SyncManager: ObservableObject {
         try? await UNUserNotificationCenter.current().add(request)
     }
 
+    func approveDeletions(_ folder: SyncFolder) {
+        deleteOverride.insert(folder.id)
+        foldersNeedingDeleteApproval.remove(folder.id)
+        notifiedDeleteLimits.remove(folder.id)
+        saveFolders()
+    }
+
+    private func notifyDeleteLimitIfNeeded(folder: SyncFolder, threshold: Int) async {
+        guard !notifiedDeleteLimits.contains(folder.id) else { return }
+        notifiedDeleteLimits.insert(folder.id)
+        let content = UNMutableNotificationContent()
+        content.title = "Sync paused: delete limit"
+        content.body = "\(folder.displayName) needs more than \(threshold) deletions. Review them in History, then allow the sync."
+        content.sound = .default
+        let request = UNNotificationRequest(
+            identifier: "DELETE_LIMIT_\(folder.id.uuidString)",
+            content: content,
+            trigger: nil
+        )
+        try? await UNUserNotificationCenter.current().add(request)
+    }
+
     /// Open the folder in the provider's web interface (if supported) or just open the browser
     func openRemoteFolder(_ folder: SyncFolder) async {
         // Attempt to guess the web URL based on remote type
@@ -653,7 +685,8 @@ class SyncManager: ObservableObject {
     private func executeAttempt(
         folderID: UUID,
         attemptNumber: Int,
-        dryRun: Bool
+        dryRun: Bool,
+        allowDeletes: Bool = false
     ) async -> Attempt? {
         guard let folder = folders.first(where: { $0.id == folderID }) else { return nil }
         if !dryRun, let index = folders.firstIndex(where: { $0.id == folderID }) {
@@ -673,6 +706,9 @@ class SyncManager: ObservableObject {
             withIntermediateDirectories: true
         )
 
+        let bandwidthLimit = settings.bandwidthLimitEnabled ? "\(settings.bandwidthLimitMBps)M" : nil
+        let maxDeletes = (settings.deleteGuardEnabled && !allowDeletes && !dryRun) ? settings.deleteThreshold : nil
+
         var syncResult: SyncResult?
         var thrown: Error?
         do {
@@ -684,6 +720,8 @@ class SyncManager: ObservableObject {
                     ignoredPatterns: folder.ignoredPatterns,
                     dryRun: dryRun,
                     isDrive: isDrive,
+                    bandwidthLimit: bandwidthLimit,
+                    maxDeletes: maxDeletes,
                     logFileURL: logURL
                 ) { [weak self] progress in
                     Task { @MainActor in
@@ -707,6 +745,8 @@ class SyncManager: ObservableObject {
                     mode: mode,
                     dryRun: dryRun,
                     isDrive: isDrive,
+                    bandwidthLimit: bandwidthLimit,
+                    maxDeletes: maxDeletes,
                     logFileURL: logURL
                 ) { [weak self] progress in
                     Task { @MainActor in
@@ -807,6 +847,7 @@ class SyncManager: ObservableObject {
 
     private func runFolder(folderID: UUID, trigger: SyncTrigger) async {
         if await requiresLargeFolderApproval(folderID: folderID) { return }
+        let allowDeletes = deleteOverride.remove(folderID) != nil
         var attemptNumber = 1
 
         while true {
@@ -828,7 +869,8 @@ class SyncManager: ObservableObject {
             guard let attempt = await executeAttempt(
                 folderID: folderID,
                 attemptNumber: attemptNumber,
-                dryRun: false
+                dryRun: false,
+                allowDeletes: allowDeletes
             ) else { return }
 
             await record(
@@ -839,7 +881,11 @@ class SyncManager: ObservableObject {
 
             let isAuthFailure = (attempt.error as? RcloneError)?
                 .isAuthorizationFailure ?? false
+            let isDeleteLimit = attempt.error.map {
+                RcloneError.isDeleteLimitMessage($0.localizedDescription)
+            } ?? false
             let willRetry = attempt.outcome == .failed
+                && !isDeleteLimit
                 && RetryPolicy.shouldRetry(
                     isAuthorizationFailure: isAuthFailure,
                     attempt: attemptNumber
@@ -857,6 +903,7 @@ class SyncManager: ObservableObject {
                     folders[index].lastSyncStatus = .success
                     folders[index].lastError = nil
                     accountsNeedingReconnect.remove(folders[index].remoteName)
+                    foldersNeedingDeleteApproval.remove(folderID)
                     if unchanged, folders[index].syncMode == .bisync {
                         folders[index].bisyncState = .ready
                     }
@@ -876,6 +923,13 @@ class SyncManager: ObservableObject {
                         folders[index].lastError = attempt.errorSummary
                         if let error = attempt.error {
                             noteSyncFailure(error, remoteName: folders[index].remoteName)
+                        }
+                        if isDeleteLimit {
+                            foldersNeedingDeleteApproval.insert(folderID)
+                            await notifyDeleteLimitIfNeeded(
+                                folder: folders[index],
+                                threshold: settings.deleteThreshold
+                            )
                         }
                     }
 
@@ -989,7 +1043,8 @@ class SyncManager: ObservableObject {
         guard let attempt = await executeAttempt(
             folderID: folderID,
             attemptNumber: 1,
-            dryRun: true
+            dryRun: true,
+            allowDeletes: false
         ) else { return }
 
         await record(attempt, folderID: folderID, trigger: .check)
@@ -1023,24 +1078,51 @@ class SyncManager: ObservableObject {
 
     // MARK: - Timer
 
+    private static func isOnBatteryPower() -> Bool {
+        guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() else { return false }
+        guard let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as NSArray as? [CFTypeRef] else { return false }
+        for source in sources {
+            guard let description = IOPSGetPowerSourceDescription(snapshot, source)?.takeUnretainedValue() as? [String: Any],
+                  let state = description[kIOPSPowerSourceStateKey] as? String else { continue }
+            if state == kIOPSBatteryPowerValue { return true }
+        }
+        return false
+    }
+
+    func toggleScheduledPause() {
+        settings.pauseScheduledSyncs.toggle()
+        saveSettings()
+    }
+
     private func scheduleSync() {
         syncTimer?.invalidate()
-        
-        // For daily sync, schedule at specific time
+        nextScheduledSyncDate = nil
+        isPausedForBattery = false
+
+        guard !settings.pauseScheduledSyncs else { return }
+
         if case .daily = settings.syncInterval {
             scheduleDailySync()
             return
         }
-        
-        // For other intervals, use fixed interval timer
+
         guard let interval = settings.syncInterval.intervalSeconds else { return }
-        
+
         syncTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                await self?.syncAll(trigger: .scheduled)
+                guard let self else { return }
+                if self.settings.pauseOnBattery && Self.isOnBatteryPower() {
+                    self.isPausedForBattery = true
+                    self.nextScheduledSyncDate = self.syncTimer?.fireDate
+                    return
+                }
+                self.isPausedForBattery = false
+                self.nextScheduledSyncDate = self.syncTimer?.fireDate
+                await self.syncAll(trigger: .scheduled)
             }
         }
         syncTimer?.tolerance = min(interval * 0.1, 2)
+        nextScheduledSyncDate = syncTimer?.fireDate
     }
     
     /// Schedule a sync at the user's preferred daily sync time
@@ -1071,13 +1153,38 @@ class SyncManager: ObservableObject {
         }
         
         let timeUntilSync = nextSyncDate.timeIntervalSince(Date())
-        
+
         // Schedule one-shot timer, then reschedule after sync
         syncTimer = Timer.scheduledTimer(withTimeInterval: timeUntilSync, repeats: false) { [weak self] _ in
             Task { @MainActor in
-                await self?.syncAll(trigger: .scheduled)
+                guard let self else { return }
+                if self.settings.pauseOnBattery && Self.isOnBatteryPower() {
+                    self.scheduleBatteryRetry()
+                    return
+                }
+                self.isPausedForBattery = false
+                await self.syncAll(trigger: .scheduled)
                 // Reschedule for the next day
-                self?.scheduleDailySync()
+                self.scheduleDailySync()
+            }
+        }
+        nextScheduledSyncDate = nextSyncDate
+    }
+
+    private func scheduleBatteryRetry() {
+        syncTimer?.invalidate()
+        isPausedForBattery = true
+        nextScheduledSyncDate = Date().addingTimeInterval(15 * 60)
+        syncTimer = Timer.scheduledTimer(withTimeInterval: 15 * 60, repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.settings.pauseOnBattery && Self.isOnBatteryPower() {
+                    self.scheduleBatteryRetry()
+                } else {
+                    self.isPausedForBattery = false
+                    await self.syncAll(trigger: .scheduled)
+                    self.scheduleSync()
+                }
             }
         }
     }

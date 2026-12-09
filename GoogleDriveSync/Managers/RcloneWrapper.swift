@@ -66,6 +66,15 @@ enum RcloneError: LocalizedError {
             || lowercased.contains("invalid_client")
             || lowercased.contains("token has been expired or revoked")
     }
+
+    /// True when rclone stopped because `--max-delete` was reached.
+    static func isDeleteLimitMessage(_ message: String) -> Bool {
+        let lowercased = message.lowercased()
+        return lowercased.contains("maximum delete")
+            || lowercased.contains("delete threshold")
+            || lowercased.contains("max-delete")
+            || lowercased.contains("too many deletes")
+    }
 }
 
 /// OAuth client credentials from the user's own Google Cloud project.
@@ -469,6 +478,8 @@ actor RcloneWrapper {
         ignoredPatterns: [String] = [],
         dryRun: Bool = false,
         isDrive: Bool = false,
+        bandwidthLimit: String? = nil,
+        maxDeletes: Int? = nil,
         logFileURL: URL? = nil,
         onProgress: (@Sendable (String) -> Void)? = nil
     ) async throws -> SyncResult {
@@ -479,7 +490,9 @@ actor RcloneWrapper {
             ignoredPatterns: ignoredPatterns,
             logFile: logFileURL?.path,
             supportsJSONLog: await supportsJSONLog(),
-            isDrive: isDrive
+            isDrive: isDrive,
+            bandwidthLimit: bandwidthLimit,
+            maxDeletes: maxDeletes
         )
 
         let startTime = Date()
@@ -555,6 +568,8 @@ actor RcloneWrapper {
         mode: BisyncMode,
         dryRun: Bool = false,
         isDrive: Bool = false,
+        bandwidthLimit: String? = nil,
+        maxDeletes: Int? = nil,
         logFileURL: URL? = nil,
         onProgress: (@Sendable (String) -> Void)? = nil
     ) async throws -> SyncResult {
@@ -565,7 +580,9 @@ actor RcloneWrapper {
             ignoredPatterns: ignoredPatterns,
             logFile: logFileURL?.path,
             supportsJSONLog: await supportsJSONLog(),
-            isDrive: isDrive
+            isDrive: isDrive,
+            bandwidthLimit: bandwidthLimit,
+            maxDeletes: maxDeletes
         )
 
         let startTime = Date()

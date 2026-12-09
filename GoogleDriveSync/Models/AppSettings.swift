@@ -16,7 +16,13 @@ struct AppSettings: Codable, Equatable {
     var syncOnLaunch: Bool
     var dailySyncTime: Date  // Time of day for daily syncs (only hour/minute matter)
     var checkUpdatesAutomatically: Bool
-    
+    var pauseScheduledSyncs: Bool
+    var pauseOnBattery: Bool
+    var bandwidthLimitEnabled: Bool
+    var bandwidthLimitMBps: Int
+    var deleteGuardEnabled: Bool
+    var deleteThreshold: Int
+
     static let defaultRclonePath = "/opt/homebrew/bin/rclone"
     static let intelRclonePath = "/usr/local/bin/rclone"
     
@@ -36,7 +42,13 @@ struct AppSettings: Codable, Equatable {
         launchAtLogin: Bool = false,
         syncOnLaunch: Bool = true,
         dailySyncTime: Date? = nil,
-        checkUpdatesAutomatically: Bool = true
+        checkUpdatesAutomatically: Bool = true,
+        pauseScheduledSyncs: Bool = false,
+        pauseOnBattery: Bool = false,
+        bandwidthLimitEnabled: Bool = false,
+        bandwidthLimitMBps: Int = 10,
+        deleteGuardEnabled: Bool = true,
+        deleteThreshold: Int = 100
     ) {
         self.syncInterval = syncInterval
         self.rclonePath = rclonePath
@@ -46,8 +58,49 @@ struct AppSettings: Codable, Equatable {
         self.syncOnLaunch = syncOnLaunch
         self.dailySyncTime = dailySyncTime ?? AppSettings.defaultDailySyncTime
         self.checkUpdatesAutomatically = checkUpdatesAutomatically
+        self.pauseScheduledSyncs = pauseScheduledSyncs
+        self.pauseOnBattery = pauseOnBattery
+        self.bandwidthLimitEnabled = bandwidthLimitEnabled
+        self.bandwidthLimitMBps = bandwidthLimitMBps
+        self.deleteGuardEnabled = deleteGuardEnabled
+        self.deleteThreshold = deleteThreshold
     }
-    
+
+    enum CodingKeys: String, CodingKey {
+        case syncInterval
+        case rclonePath
+        case showNotifications
+        case notifyOnError
+        case launchAtLogin
+        case syncOnLaunch
+        case dailySyncTime
+        case checkUpdatesAutomatically
+        case pauseScheduledSyncs
+        case pauseOnBattery
+        case bandwidthLimitEnabled
+        case bandwidthLimitMBps
+        case deleteGuardEnabled
+        case deleteThreshold
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        syncInterval = try container.decodeIfPresent(SyncInterval.self, forKey: .syncInterval) ?? .hourly
+        rclonePath = try container.decodeIfPresent(String.self, forKey: .rclonePath) ?? AppSettings.defaultRclonePath
+        showNotifications = try container.decodeIfPresent(Bool.self, forKey: .showNotifications) ?? true
+        notifyOnError = try container.decodeIfPresent(Bool.self, forKey: .notifyOnError) ?? true
+        launchAtLogin = try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
+        syncOnLaunch = try container.decodeIfPresent(Bool.self, forKey: .syncOnLaunch) ?? true
+        dailySyncTime = try container.decodeIfPresent(Date.self, forKey: .dailySyncTime) ?? AppSettings.defaultDailySyncTime
+        checkUpdatesAutomatically = try container.decodeIfPresent(Bool.self, forKey: .checkUpdatesAutomatically) ?? true
+        pauseScheduledSyncs = try container.decodeIfPresent(Bool.self, forKey: .pauseScheduledSyncs) ?? false
+        pauseOnBattery = try container.decodeIfPresent(Bool.self, forKey: .pauseOnBattery) ?? false
+        bandwidthLimitEnabled = try container.decodeIfPresent(Bool.self, forKey: .bandwidthLimitEnabled) ?? false
+        bandwidthLimitMBps = try container.decodeIfPresent(Int.self, forKey: .bandwidthLimitMBps) ?? 10
+        deleteGuardEnabled = try container.decodeIfPresent(Bool.self, forKey: .deleteGuardEnabled) ?? true
+        deleteThreshold = try container.decodeIfPresent(Int.self, forKey: .deleteThreshold) ?? 100
+    }
+
     static func detectRclonePath() -> String? {
         // 1. Check for bundled rclone (Preferred)
         if let bundledPath = Bundle.main.path(forResource: "rclone", ofType: nil) {

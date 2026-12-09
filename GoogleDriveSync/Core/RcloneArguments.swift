@@ -23,7 +23,9 @@ enum RcloneArguments {
         ignoredPatterns: [String],
         logFile: String?,
         supportsJSONLog: Bool,
-        isDrive: Bool
+        isDrive: Bool,
+        bandwidthLimit: String? = nil,
+        maxDeletes: Int? = nil
     ) -> [String] {
         var arguments: [String]
         var dryRun = false
@@ -52,6 +54,14 @@ enum RcloneArguments {
 
         if isDrive {
             arguments += ["--drive-chunk-size", driveChunkSize]
+        }
+
+        if let bandwidthLimit {
+            arguments += ["--bwlimit", bandwidthLimit]
+        }
+
+        if let maxDeletes, !dryRun {
+            arguments += ["--max-delete", String(maxDeletes)]
         }
 
         if supportsJSONLog, let logFile {
