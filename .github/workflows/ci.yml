@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches-ignore: [ main ]
+  pull_request:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run core tests
+        run: swift test
+
+      - name: Build app
+        run: |
+          xcodebuild -project GoogleDriveSync.xcodeproj -scheme GoogleDriveSync \
+            -configuration Debug -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build
