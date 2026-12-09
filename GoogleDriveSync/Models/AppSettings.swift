@@ -7,41 +7,6 @@
 
 import Foundation
 
-enum SyncInterval: Codable, Equatable, Hashable, CaseIterable {
-    case manual
-    case minutes15
-    case minutes30
-    case hourly
-    case daily
-    case custom(minutes: Int)
-    
-    static var allCases: [SyncInterval] {
-        [.manual, .minutes15, .minutes30, .hourly, .daily]
-    }
-    
-    var displayName: String {
-        switch self {
-        case .manual: return "Manual Only"
-        case .minutes15: return "Every 15 minutes"
-        case .minutes30: return "Every 30 minutes"
-        case .hourly: return "Every Hour"
-        case .daily: return "Once a Day"
-        case .custom(let minutes): return "Every \(minutes) minutes"
-        }
-    }
-    
-    var intervalSeconds: TimeInterval? {
-        switch self {
-        case .manual: return nil
-        case .minutes15: return 15 * 60
-        case .minutes30: return 30 * 60
-        case .hourly: return 60 * 60
-        case .daily: return 24 * 60 * 60
-        case .custom(let minutes): return TimeInterval(minutes * 60)
-        }
-    }
-}
-
 struct AppSettings: Codable, Equatable {
     var syncInterval: SyncInterval
     var rclonePath: String
