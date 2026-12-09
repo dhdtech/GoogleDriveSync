@@ -20,7 +20,7 @@ struct GoogleDriveSyncApp: App {
             MenuBarView()
                 .environmentObject(syncManager)
         } label: {
-            Image(systemName: syncManager.statusIcon)
+            Image(nsImage: syncManager.menuBarImage)
         }
         .menuBarExtraStyle(.window)
         
