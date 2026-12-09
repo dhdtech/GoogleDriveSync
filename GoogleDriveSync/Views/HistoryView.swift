@@ -13,8 +13,8 @@ struct HistoryView: View {
     }
 
     var body: some View {
-        HSplitView {
-            VStack(alignment: .leading, spacing: 0) {
+        VStack(spacing: 0) {
+            HStack {
                 Picker("Filter", selection: $filter) {
                     Text("All").tag(HistoryFilter.all)
                     Text("Failed").tag(HistoryFilter.failed)
@@ -22,31 +22,53 @@ struct HistoryView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(8)
+                .frame(width: 240)
 
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+
+            Divider()
+
+            HSplitView {
                 List(syncManager.recentRuns, selection: $selectedRunID) { run in
                     HistoryRow(run: run)
                         .tag(run.id)
                 }
                 .listStyle(.inset)
-                .frame(maxHeight: .infinity)
-            }
-            .frame(minWidth: 240, idealWidth: 280, maxWidth: 340, maxHeight: .infinity, alignment: .top)
+                .frame(minWidth: 220, idealWidth: 260, maxWidth: 320, maxHeight: .infinity)
 
-            Group {
-                if let run = selectedRun {
-                    detail(for: run)
-                } else {
-                    ContentUnavailableView(
-                        "Select a Run",
-                        systemImage: "clock.arrow.circlepath",
-                        description: Text("Sync results and file-level errors appear here.")
-                    )
-                }
+                detailPane
+                    .frame(minWidth: 340, maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(minWidth: 360)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider()
+
+            HStack(spacing: 10) {
+                Button("Check All") {
+                    Task { await syncManager.checkAll() }
+                }
+                .disabled(syncManager.isSyncing)
+
+                Button("Sync All") {
+                    Task { await syncManager.syncAll() }
+                }
+                .disabled(syncManager.isSyncing)
+
+                Spacer()
+
+                Button("Load More") {
+                    limit += 200
+                    Task { await syncManager.loadHistory(limit: limit) }
+                }
+                .disabled(syncManager.recentRuns.count < limit)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task { await syncManager.loadHistory(limit: limit) }
         .onAppear {
             Task { await syncManager.loadHistory(limit: limit) }
@@ -63,27 +85,19 @@ struct HistoryView: View {
                 details = await syncManager.historyDetails(for: id)
             }
         }
-        .safeAreaInset(edge: .bottom) {
-            HStack {
-                Button("Check All") {
-                    Task { await syncManager.checkAll() }
-                }
-                .disabled(syncManager.isSyncing)
+    }
 
-                Button("Sync All") {
-                    Task { await syncManager.syncAll() }
-                }
-                .disabled(syncManager.isSyncing)
-
-                Button("Load More") {
-                    limit += 200
-                    Task { await syncManager.loadHistory(limit: limit) }
-                }
-                .disabled(syncManager.recentRuns.count < limit)
-
-                Spacer()
-            }
-            .padding(8)
+    @ViewBuilder
+    private var detailPane: some View {
+        if let run = selectedRun {
+            detail(for: run)
+        } else {
+            ContentUnavailableView(
+                "Select a Run",
+                systemImage: "clock.arrow.circlepath",
+                description: Text("Sync results and file-level errors appear here.")
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -148,7 +162,10 @@ struct HistoryView: View {
                             .textSelection(.enabled)
                     }
                 }
+                .frame(maxHeight: .infinity)
             }
+
+            Spacer(minLength: 0)
 
             HStack {
                 if run.trigger == .check {
@@ -188,6 +205,7 @@ struct HistoryView: View {
             .controlSize(.small)
         }
         .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func durationText(for run: SyncRunSummary) -> String {
