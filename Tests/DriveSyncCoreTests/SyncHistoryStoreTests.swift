@@ -114,7 +114,7 @@ final class SyncHistoryStoreTests: XCTestCase {
 
     func testLogByteCapDeletesOldest() async throws {
         let configuration = SyncHistoryStore.Configuration(maxSummaries: 100, maxAge: 86_400, maxLogBytes: 10)
-        let store = SyncHistoryStore(baseDirectory: directory, now: { self.fixedNow })
+        let store = SyncHistoryStore(baseDirectory: directory, configuration: configuration, now: { self.fixedNow })
         let firstID = UUID()
         let secondID = UUID()
         try await store.record(
