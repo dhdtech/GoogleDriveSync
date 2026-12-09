@@ -73,7 +73,16 @@ class SyncManager: ObservableObject {
             return "checkmark.icloud"
         }
     }
-    
+
+    var menuBarImage: NSImage {
+        MenuBarIconFactory.image(
+            rcloneInstalled: isRcloneInstalled,
+            isSyncing: isSyncing,
+            hasFolderError: enabledFolders.contains { $0.lastSyncStatus == .error },
+            needsReconnect: !accountsNeedingReconnect.isEmpty
+        )
+    }
+
     var statusText: String {
         if !isRcloneInstalled {
             return "rclone not installed"
@@ -106,7 +115,10 @@ class SyncManager: ObservableObject {
     private var syncTimer: Timer?
     private let userDefaultsKey = "DriveSync.Folders"
     private let settingsKey = "DriveSync.Settings"
-    
+    private let historyStore = SyncHistoryStore()
+    @Published var recentRuns: [SyncRunSummary] = []
+    @Published var historyFilter: HistoryFilter = .all
+
     // MARK: - Initialization
     
     init() {
@@ -156,7 +168,7 @@ class SyncManager: ObservableObject {
             scheduleSync()
             
             if settings.syncOnLaunch && !folders.isEmpty {
-                await syncAll()
+                await syncAll(trigger: .manual)
             }
             
             if settings.checkUpdatesAutomatically {
@@ -395,7 +407,7 @@ class SyncManager: ObservableObject {
     
     // MARK: - Sync Operations
     
-    func syncAll() async {
+    func syncAll(trigger: SyncTrigger = .manual) async {
         guard !isSyncing else { return }
         syncCancelled = false
         isSyncing = true
@@ -405,144 +417,12 @@ class SyncManager: ObservableObject {
             .map { $0.id }
 
         for folderID in folderIDs {
-            guard !syncCancelled else {
-                break
-            }
-
-            guard let index = folders.firstIndex(where: {
-                $0.id == folderID
-            }) else {
-                continue
-            }
-
-            currentSyncFolder = folders[index]
-            folders[index].lastSyncStatus = .syncing
-            
-            let localPath = folders[index].localPath
-            let remotePath = folders[index].fullRemotePath
-            let ignoredPatterns = folders[index].ignoredPatterns
-            let syncMode = folders[index].syncMode
-            let bisyncState = folders[index].bisyncState
-
-            // Resolve the actual local path (handling Volume-1 issues)
-            let resolvedPath = resolveLocalPath(localPath)
-
-            do {
-                let result: SyncResult
-
-                switch syncMode {
-                case .sync:
-                    result = try await rclone.sync(
-                        source: resolvedPath,
-                        destination: remotePath,
-                        ignoredPatterns: ignoredPatterns
-                    ) { [weak self] progress in
-                        Task { @MainActor in
-                            self?.syncProgress =
-                                self?.simplifyProgress(progress) ?? progress
-
-                            self?.syncProgressPercent =
-                                self?.parseProgressPercent(from: progress)
-                        }
-                    }
-
-                case .bisync:
-                    let mode: BisyncMode
-                    switch bisyncState {
-                    case .uninitialized: mode = .initial
-                    case .ready: mode = .normal
-                    case .needsResync: mode = .resync
-                    }
-
-                    result = try await rclone.bidirectionalSync(
-                        local: resolvedPath,
-                        remote: remotePath,
-                        ignoredPatterns: ignoredPatterns,
-                        mode: mode
-                    ) { [weak self] progress in
-                        Task { @MainActor in
-                            self?.syncProgress =
-                                self?.simplifyProgress(progress) ?? progress
-
-                            self?.syncProgressPercent =
-                                self?.parseProgressPercent(from: progress)
-                        }
-                    }
-                }
-
-                // The array may have changed during await,
-                // so resolve the index again.
-                guard let currentIndex = folders.firstIndex(where: {
-                    $0.id == folderID
-                }) else {
-                    continue
-                }
-
-                let configurationUnchanged =
-                    folders[currentIndex].localPath == localPath &&
-                    folders[currentIndex].fullRemotePath == remotePath &&
-                    folders[currentIndex].ignoredPatterns == ignoredPatterns &&
-                    folders[currentIndex].syncMode == syncMode
-
-                if result.success && syncMode == .bisync && configurationUnchanged {
-                    folders[currentIndex].bisyncState = .ready
-                }
-
-                folders[currentIndex].lastSyncDate = Date()
-                folders[currentIndex].lastSyncStatus = result.success ? .success : .error
-                folders[currentIndex].lastError = nil
-                accountsNeedingReconnect.remove(folders[currentIndex].remoteName)
-
-            } catch {
-                // The array may also have changed when an error
-                // occurred during the awaited operation.
-                guard let currentIndex = folders.firstIndex(where: {
-                    $0.id == folderID
-                }) else {
-                    continue
-                }
-
-                if syncCancelled {
-                    folders[currentIndex].lastSyncStatus = .idle
-                    folders[currentIndex].lastError = nil
-                } else {
-                    let configurationUnchanged =
-                        folders[currentIndex].localPath == localPath &&
-                        folders[currentIndex].fullRemotePath == remotePath &&
-                        folders[currentIndex].ignoredPatterns == ignoredPatterns &&
-                        folders[currentIndex].syncMode == syncMode
-
-                    if syncMode == .bisync,
-                       configurationUnchanged,
-                       let rcloneError = error as? RcloneError,
-                       case .bisyncNeedsResync(_) = rcloneError {
-
-                        folders[currentIndex].bisyncState = .needsResync
-                    }
-
-                    folders[currentIndex].lastSyncStatus = .error
-                    folders[currentIndex].lastError = error.localizedDescription
-                    noteSyncFailure(error, remoteName: folders[currentIndex].remoteName)
-                }
-            }
+            guard !syncCancelled else { break }
+            currentSyncFolder = folders.first(where: { $0.id == folderID })
+            await runFolder(folderID: folderID, trigger: trigger)
         }
 
-        let wasCancelled = syncCancelled
-        currentSyncFolder = nil
-        syncProgress = ""
-        syncProgressPercent = nil
-        syncCancelled = false
-        isSyncing = false
-
-        if !wasCancelled {
-            lastSyncDate = Date()
-        }
-
-        saveFolders()
-
-        if !wasCancelled {
-            await sendSyncNotification(folders)
-        }
+        finishSync()
     }
 
     /// Cancel the current sync operation
@@ -557,127 +437,17 @@ class SyncManager: ObservableObject {
         }
     }
     
-    func syncFolder(_ folder: SyncFolder) async {
+    func syncFolder(_ folder: SyncFolder, trigger: SyncTrigger = .manual) async {
         guard !isSyncing else { return }
+        guard folders.contains(where: { $0.id == folder.id }) else { return }
 
-        let folderID = folder.id
-        guard let index = folders.firstIndex(where:{ $0.id == folderID }) else { return }
-        
         syncCancelled = false
         isSyncing = true
-        currentSyncFolder = folders[index]
-        folders[index].lastSyncStatus = .syncing
-        
-        let localPath = folders[index].localPath
-        let remotePath = folders[index].fullRemotePath
-        let ignoredPatterns = folders[index].ignoredPatterns
-        let syncMode = folders[index].syncMode
-        let bisyncState = folders[index].bisyncState
-
-        // Resolve the actual local path (handling Volume-1 issues)
-        let resolvedPath = resolveLocalPath(localPath)
-        
-        do {
-            let result: SyncResult
-
-            switch syncMode {
-            case .sync:
-                result = try await rclone.sync(
-                    source: resolvedPath,
-                    destination: remotePath,
-                    ignoredPatterns: ignoredPatterns
-                ) { [weak self] progress in
-                    Task { @MainActor in
-                        self?.syncProgress =
-                            self?.simplifyProgress(progress) ?? progress
-
-                        self?.syncProgressPercent =
-                            self?.parseProgressPercent(from: progress)
-                    }
-                }
-
-            case .bisync:
-                let mode: BisyncMode
-                switch bisyncState {
-                case .uninitialized: mode = .initial
-                case .ready: mode = .normal
-                case .needsResync: mode = .resync
-                }
-
-                result = try await rclone.bidirectionalSync(
-                    local: resolvedPath,
-                    remote: remotePath,
-                    ignoredPatterns: ignoredPatterns,
-                    mode: mode
-                ) { [weak self] progress in
-                    Task { @MainActor in
-                        self?.syncProgress =
-                            self?.simplifyProgress(progress) ?? progress
-
-                        self?.syncProgressPercent =
-                            self?.parseProgressPercent(from: progress)
-                    }
-                }
-            }
-            
-            if let currentIndex = folders.firstIndex(where: {$0.id == folderID}) {
-                let configurationUnchanged =
-                    folders[currentIndex].localPath == localPath &&
-                    folders[currentIndex].fullRemotePath == remotePath &&
-                    folders[currentIndex].ignoredPatterns == ignoredPatterns &&
-                    folders[currentIndex].syncMode == syncMode
-
-                if result.success && syncMode == .bisync && configurationUnchanged {
-                    folders[currentIndex].bisyncState = .ready
-                }
-
-                folders[currentIndex].lastSyncDate = Date()
-                folders[currentIndex].lastSyncStatus = result.success ? .success : .error
-                folders[currentIndex].lastError = nil
-                accountsNeedingReconnect.remove(folders[currentIndex].remoteName)
-            }
-            
-        } catch {
-            if let currentIndex = folders.firstIndex(where: {$0.id == folderID}) {
-                if syncCancelled {
-                    folders[currentIndex].lastSyncStatus = .idle
-                    folders[currentIndex].lastError = nil
-                } else {
-                    let configurationUnchanged =
-                        folders[currentIndex].localPath == localPath &&
-                        folders[currentIndex].fullRemotePath == remotePath &&
-                        folders[currentIndex].ignoredPatterns == ignoredPatterns &&
-                        folders[currentIndex].syncMode == syncMode
-
-                    if syncMode == .bisync,
-                       configurationUnchanged,
-                       let rcloneError = error as? RcloneError,
-                       case .bisyncNeedsResync(_) = rcloneError {
-
-                        folders[currentIndex].bisyncState = .needsResync
-                    }
-
-                    folders[currentIndex].lastSyncStatus = .error
-                    folders[currentIndex].lastError = error.localizedDescription
-                    noteSyncFailure(error, remoteName: folders[currentIndex].remoteName)
-                }
-            }
-        }
-        
-        let wasCancelled = syncCancelled
-        currentSyncFolder = nil
-        syncProgress = ""
-        syncProgressPercent = nil
-        syncCancelled = false
-        isSyncing = false
-
-        if !wasCancelled {
-            lastSyncDate = Date()
-        }
-
-        saveFolders()
+        currentSyncFolder = folder
+        await runFolder(folderID: folder.id, trigger: trigger)
+        finishSync(notify: false)
     }
-    
+
     /// Resolve correct path for Volumes that might have a suffix (e.g. /Volumes/Name-1)
     private func resolveLocalPath(_ path: String) -> String {
         // If path exists as is, use it
@@ -788,8 +558,299 @@ class SyncManager: ObservableObject {
         return progress
     }
     
+    // MARK: - Sync execution
+
+    private struct Attempt {
+        let runID: UUID
+        let attemptNumber: Int
+        let startedAt: Date
+        let finishedAt: Date
+        let syncResult: SyncResult?
+        let error: Error?
+        let parsed: ParsedLog
+        let logText: String?
+        let outcome: SyncOutcome
+        let errorSummary: String?
+    }
+
+    private func executeAttempt(
+        folderID: UUID,
+        attemptNumber: Int,
+        dryRun: Bool
+    ) async -> Attempt? {
+        guard let folder = folders.first(where: { $0.id == folderID }) else { return nil }
+        if !dryRun, let index = folders.firstIndex(where: { $0.id == folderID }) {
+            folders[index].lastSyncStatus = .syncing
+        }
+
+        let runID = UUID()
+        let startedAt = Date()
+        let resolvedPath = resolveLocalPath(folder.localPath)
+        let isDrive = availableRemotes
+            .first(where: { $0.name == folder.remoteName })?
+            .type == "drive"
+        let logURL = historyStore.logsDirectory
+            .appendingPathComponent("\(runID.uuidString).log")
+        try? FileManager.default.createDirectory(
+            at: historyStore.logsDirectory,
+            withIntermediateDirectories: true
+        )
+
+        var syncResult: SyncResult?
+        var thrown: Error?
+        do {
+            switch folder.syncMode {
+            case .sync:
+                syncResult = try await rclone.sync(
+                    source: resolvedPath,
+                    destination: folder.fullRemotePath,
+                    ignoredPatterns: folder.ignoredPatterns,
+                    dryRun: dryRun,
+                    isDrive: isDrive,
+                    logFileURL: logURL
+                ) { [weak self] progress in
+                    Task { @MainActor in
+                        self?.syncProgress = self?.simplifyProgress(progress) ?? progress
+                        self?.syncProgressPercent = self?.parseProgressPercent(from: progress)
+                    }
+                }
+
+            case .bisync:
+                let mode: BisyncMode
+                switch folder.bisyncState {
+                case .uninitialized: mode = .initial
+                case .ready: mode = .normal
+                case .needsResync: mode = .resync
+                }
+
+                syncResult = try await rclone.bidirectionalSync(
+                    local: resolvedPath,
+                    remote: folder.fullRemotePath,
+                    ignoredPatterns: folder.ignoredPatterns,
+                    mode: mode,
+                    dryRun: dryRun,
+                    isDrive: isDrive,
+                    logFileURL: logURL
+                ) { [weak self] progress in
+                    Task { @MainActor in
+                        self?.syncProgress = self?.simplifyProgress(progress) ?? progress
+                        self?.syncProgressPercent = self?.parseProgressPercent(from: progress)
+                    }
+                }
+            }
+        } catch {
+            thrown = error
+        }
+
+        let logText = try? String(contentsOf: logURL, encoding: .utf8)
+        let parsed = logText.map(RcloneLogParser.parse) ?? ParsedLog()
+        let finishedAt = Date()
+
+        let outcome: SyncOutcome
+        if thrown != nil {
+            outcome = syncCancelled ? .cancelled : .failed
+        } else if dryRun {
+            outcome = .checkComplete
+        } else {
+            outcome = .success
+        }
+
+        let cleanedError = thrown.map {
+            RcloneError.cleanErrorMessage($0.localizedDescription)
+        }
+        let errorSummary = parsed.errorSummary ?? cleanedError
+
+        return Attempt(
+            runID: runID,
+            attemptNumber: attemptNumber,
+            startedAt: startedAt,
+            finishedAt: finishedAt,
+            syncResult: syncResult,
+            error: thrown,
+            parsed: parsed,
+            logText: logText,
+            outcome: outcome,
+            errorSummary: errorSummary
+        )
+    }
+
+    private func record(
+        _ attempt: Attempt,
+        folderID: UUID,
+        trigger: SyncTrigger
+    ) async {
+        let folderName = folders
+            .first(where: { $0.id == folderID })?
+            .displayName ?? "Folder"
+
+        let summary = SyncRunSummary(
+            id: attempt.runID,
+            folderID: folderID,
+            folderName: folderName,
+            startedAt: attempt.startedAt,
+            finishedAt: attempt.finishedAt,
+            trigger: trigger,
+            attempt: attempt.attemptNumber,
+            outcome: attempt.outcome,
+            filesTransferred: attempt.parsed.transfers > 0
+                ? attempt.parsed.transfers
+                : (attempt.syncResult?.filesTransferred ?? 0),
+            bytesTransferred: attempt.parsed.bytes > 0
+                ? attempt.parsed.bytes
+                : (attempt.syncResult?.bytesTransferred ?? 0),
+            errorSummary: attempt.errorSummary,
+            hasDetails: !attempt.parsed.events.isEmpty,
+            logFile: attempt.parsed.events.isEmpty
+                ? nil
+                : "\(attempt.runID.uuidString).log"
+        )
+
+        try? await historyStore.record(
+            summary,
+            events: attempt.parsed.events,
+            rawLogText: attempt.logText
+        )
+        await loadHistory()
+    }
+
+    private func waitDuringBackoff(seconds: TimeInterval) async -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if syncCancelled { return false }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        return !syncCancelled
+    }
+
+    private func runFolder(folderID: UUID, trigger: SyncTrigger) async {
+        var attemptNumber = 1
+
+        while true {
+            guard !syncCancelled else { return }
+
+            // The folder may be edited while rclone runs; only trust a bisync
+            // success when the configuration the run started with is unchanged.
+            let captured = folders
+                .first(where: { $0.id == folderID })
+                .map {
+                    (
+                        localPath: $0.localPath,
+                        remotePath: $0.fullRemotePath,
+                        ignored: $0.ignoredPatterns,
+                        mode: $0.syncMode
+                    )
+                }
+
+            guard let attempt = await executeAttempt(
+                folderID: folderID,
+                attemptNumber: attemptNumber,
+                dryRun: false
+            ) else { return }
+
+            await record(
+                attempt,
+                folderID: folderID,
+                trigger: attemptNumber == 1 ? trigger : .retry
+            )
+
+            let isAuthFailure = (attempt.error as? RcloneError)?
+                .isAuthorizationFailure ?? false
+            let willRetry = attempt.outcome == .failed
+                && RetryPolicy.shouldRetry(
+                    isAuthorizationFailure: isAuthFailure,
+                    attempt: attemptNumber
+                )
+
+            if let index = folders.firstIndex(where: { $0.id == folderID }) {
+                switch attempt.outcome {
+                case .success:
+                    let unchanged = captured?.localPath == folders[index].localPath
+                        && captured?.remotePath == folders[index].fullRemotePath
+                        && captured?.ignored == folders[index].ignoredPatterns
+                        && captured?.mode == folders[index].syncMode
+
+                    folders[index].lastSyncDate = Date()
+                    folders[index].lastSyncStatus = .success
+                    folders[index].lastError = nil
+                    accountsNeedingReconnect.remove(folders[index].remoteName)
+                    if unchanged, folders[index].syncMode == .bisync {
+                        folders[index].bisyncState = .ready
+                    }
+
+                case .cancelled:
+                    folders[index].lastSyncStatus = .idle
+                    folders[index].lastError = nil
+
+                case .failed:
+                    if folders[index].syncMode == .bisync,
+                       let rcloneError = attempt.error as? RcloneError,
+                       case .bisyncNeedsResync = rcloneError {
+                        folders[index].bisyncState = .needsResync
+                    }
+                    if !willRetry {
+                        folders[index].lastSyncStatus = .error
+                        folders[index].lastError = attempt.errorSummary
+                        if let error = attempt.error {
+                            noteSyncFailure(error, remoteName: folders[index].remoteName)
+                        }
+                    }
+
+                case .checkComplete:
+                    break
+                }
+            }
+            saveFolders()
+
+            guard willRetry,
+                  let delay = RetryPolicy.delay(afterAttempt: attemptNumber) else {
+                return
+            }
+            attemptNumber += 1
+            guard await waitDuringBackoff(seconds: delay) else { return }
+        }
+    }
+
+    private func finishSync(notify: Bool = true) {
+        let wasCancelled = syncCancelled
+        currentSyncFolder = nil
+        syncProgress = ""
+        syncProgressPercent = nil
+        syncCancelled = false
+        isSyncing = false
+
+        if !wasCancelled {
+            lastSyncDate = Date()
+        }
+
+        saveFolders()
+
+        if notify && !wasCancelled {
+            Task { await sendSyncNotification(folders) }
+        }
+    }
+
+    func loadHistory(limit: Int = 500) async {
+        recentRuns = (try? await historyStore.recent(
+            limit: limit,
+            filter: historyFilter
+        )) ?? []
+    }
+
+    func setHistoryFilter(_ filter: HistoryFilter, limit: Int = 500) async {
+        historyFilter = filter
+        await loadHistory(limit: limit)
+    }
+
+    func historyDetails(for runID: UUID) async -> [SyncFileEvent] {
+        (try? await historyStore.details(for: runID)) ?? []
+    }
+
+    func historyLogURL(for runID: UUID) -> URL? {
+        historyStore.logURL(for: runID)
+    }
+
     // MARK: - Timer
-    
+
     private func scheduleSync() {
         syncTimer?.invalidate()
         
@@ -804,9 +865,10 @@ class SyncManager: ObservableObject {
         
         syncTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                await self?.syncAll()
+                await self?.syncAll(trigger: .scheduled)
             }
         }
+        syncTimer?.tolerance = min(interval * 0.1, 2)
     }
     
     /// Schedule a sync at the user's preferred daily sync time
@@ -841,7 +903,7 @@ class SyncManager: ObservableObject {
         // Schedule one-shot timer, then reschedule after sync
         syncTimer = Timer.scheduledTimer(withTimeInterval: timeUntilSync, repeats: false) { [weak self] _ in
             Task { @MainActor in
-                await self?.syncAll()
+                await self?.syncAll(trigger: .scheduled)
                 // Reschedule for the next day
                 self?.scheduleDailySync()
             }
