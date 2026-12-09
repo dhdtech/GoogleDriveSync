@@ -1080,7 +1080,8 @@ class SyncManager: ObservableObject {
 
     private static func isOnBatteryPower() -> Bool {
         guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() else { return false }
-        guard let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as NSArray as? [CFTypeRef] else { return false }
+        guard let rawList = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() else { return false }
+        let sources = rawList as NSArray as? [CFTypeRef] ?? []
         for source in sources {
             guard let description = IOPSGetPowerSourceDescription(snapshot, source)?.takeUnretainedValue() as? [String: Any],
                   let state = description[kIOPSPowerSourceStateKey] as? String else { continue }
