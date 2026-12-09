@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.2.1] - 2026-12-09
+
+### Added
+- **Sync History**: every run, every transferred/deleted file, and the exact rclone error per failed file, with All/Failed/Changes filters, Retry, Copy Error, and Open Log.
+- **Faster syncs**: 10 parallel file transfers, 16 parallel checks, and a 32 MB Drive chunk size.
+- **Automatic retries**: 3 retries after a failure (10 s, 30 s, 60 s), except for expired Google credentials.
+- **Fast intervals**: every 30 seconds, every minute, and every 5 minutes.
+- **Change check**: a dry-run preview of pending uploads/deletes with Apply Now.
+- **Red menu bar icon** when a sync is failing or an account needs reconnecting.
+- **Signed, notarized releases** with automatic version bumps on `main`, and Sparkle self-updates.
+
+### Changed
+- Replaced the GitHub release check with Sparkle automatic updates.
+
 ## [1.2.0] - 2026-11-13
 
 ### Added

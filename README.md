@@ -41,7 +41,9 @@ No daemons to configure, no config files to edit, no terminal commands to memori
 
 - **Multiple Google Accounts**: Add and manage multiple Google Drive accounts simultaneously. Each folder can sync to a different account.
 
-- **Smart Syncing**: Powered by rclone for reliable, efficient transfers. Set automatic sync intervals from 15 minutes to daily, or trigger manual syncs whenever you need.
+- **Smart Syncing**: Powered by rclone for reliable, efficient transfers, with 10 parallel file transfers, 16 parallel checks, and a 32 MB Drive chunk size. Set automatic sync intervals from every 30 seconds to daily, or trigger manual syncs whenever you need.
+
+- **Sync History**: Every run, every transferred or deleted file, and the exact rclone error behind each failed file. Filter by All, Failed, or Changes, then Retry a file, copy its error, or open the log.
 
 - **Handles the Quirks**: Automatically detects when macOS remounts external volumes with different names (like `/Volumes/Drive` → `/Volumes/Drive-1`) and keeps syncing without missing a beat.
 
@@ -53,7 +55,7 @@ No daemons to configure, no config files to edit, no terminal commands to memori
 
 - **Native Architecture Builds**: Optimized builds are available for both Apple Silicon (M1/M2/M3) and Intel-based Macs natively.
 
-- **Auto Updates**: Checks for updates on launch so you're always running the latest version.
+- **Self-updating**: signed, notarized builds update themselves via Sparkle.
 
 ## Requirements
 
@@ -64,7 +66,7 @@ No daemons to configure, no config files to edit, no terminal commands to memori
 
 ### Option 1: Download (Recommended)
 
-Head to the [Releases page](https://github.com/saihgupr/GoogleDriveSync/releases) and grab the latest version. Download the version for your Mac's architecture (**Apple Silicon** or **Intel**). Launch it and you're ready to go. Updates happen automatically from then on.
+Head to the [Releases page](https://github.com/dhdtech/GoogleDriveSync/releases) and grab the latest version. Download the version for your Mac's architecture (**Apple Silicon** or **Intel**). Launch it and you're ready to go. Updates happen automatically from then on.
 
 ### Option 2: Build from Source
 
@@ -190,7 +192,7 @@ GoogleDriveSync uses rclone's filtering system to exclude files and directories.
 
 **Watch It Happen**: The menu bar shows live sync status with progress, transfer speeds, and file counts so you know exactly what's happening.
 
-**Automatic Syncing**: Set up automatic sync intervals in Settings. Choose from 15 min, 30 min, 1 hour, 4 hours, or daily. Or keep it manual if you prefer.
+**Automatic Syncing**: Set up automatic sync intervals in Settings. Choose from 30 seconds, 1 min, 5 min, 15 min, 30 min, 1 hour, 4 hours, or daily. Or keep it manual if you prefer.
 
 ## Support & Feedback
 
