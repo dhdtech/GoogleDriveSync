@@ -6,6 +6,9 @@
 //
 
 import Foundation
+#if canImport(DriveSyncCore)
+import DriveSyncCore
+#endif
 
 struct ProcessResult {
     let stdout: String
@@ -54,10 +57,27 @@ final class ProcessHandle: @unchecked Sendable {
 
 actor ProcessRunner {
     static let shared = ProcessRunner()
-    
+
     private var currentProcess: Process?
-    
-    private init() {}
+    private let configPasswordProvider: @Sendable () -> String?
+
+    private init() {
+        configPasswordProvider = { RcloneConfigPassword.current() }
+    }
+
+    /// Test hook: lets tests supply the rclone config password without
+    /// touching the Keychain.
+    init(configPasswordProvider: @escaping @Sendable () -> String?) {
+        self.configPasswordProvider = configPasswordProvider
+    }
+
+    private func childEnvironment(overrides: [String: String]? = nil) -> [String: String] {
+        RcloneConfigPassword.environment(
+            base: ProcessInfo.processInfo.environment,
+            overrides: overrides ?? [:],
+            password: configPasswordProvider()
+        )
+    }
     
     /// Terminate the currently running process
     func terminateCurrentProcess() {
@@ -72,20 +92,14 @@ actor ProcessRunner {
         environment: [String: String]? = nil,
         currentDirectory: String? = nil
     ) async throws -> ProcessResult {
-        try await withCheckedThrowingContinuation { continuation in
+        let processEnvironment = childEnvironment(overrides: environment)
+        return try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: executablePath)
                 process.arguments = arguments
-                
-                if let env = environment {
-                    var processEnv = ProcessInfo.processInfo.environment
-                    for (key, value) in env {
-                        processEnv[key] = value
-                    }
-                    process.environment = processEnv
-                }
-                
+                process.environment = processEnvironment
+
                 if let dir = currentDirectory {
                     process.currentDirectoryURL = URL(fileURLWithPath: dir)
                 }
@@ -143,11 +157,13 @@ actor ProcessRunner {
         arguments: [String] = [],
         onOutput: @escaping @Sendable (String) -> Void
     ) async throws -> ProcessResult {
+        let processEnvironment = childEnvironment()
         // Create the process
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)
         process.arguments = arguments
-        
+        process.environment = processEnvironment
+
         // Store reference for cancellation
         currentProcess = process
         
@@ -225,9 +241,11 @@ actor ProcessRunner {
         onStdout: (@Sendable (String) -> Void)? = nil,
         onStderr: (@Sendable (String) -> Void)? = nil
     ) async throws -> ProcessResult {
+        let processEnvironment = childEnvironment()
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)
         process.arguments = arguments
+        process.environment = processEnvironment
         let handle = ProcessHandle(process: process)
         
         return try await withCheckedThrowingContinuation { continuation in

@@ -9,9 +9,15 @@ let package = Package(
             name: "DriveSyncCore",
             path: "GoogleDriveSync/Core"
         ),
+        .target(
+            name: "DriveSyncUtilities",
+            dependencies: ["DriveSyncCore"],
+            path: "GoogleDriveSync/Utilities",
+            exclude: ["ClickableCursor.swift"]
+        ),
         .testTarget(
             name: "DriveSyncCoreTests",
-            dependencies: ["DriveSyncCore"],
+            dependencies: ["DriveSyncCore", "DriveSyncUtilities"],
             path: "Tests/DriveSyncCoreTests"
         ),
     ]

@@ -29,6 +29,7 @@
 		4A1234560014 /* RcloneArguments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1234550014 /* RcloneArguments.swift */; };
 		4A1234560015 /* SyncInterval.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1234550015 /* SyncInterval.swift */; };
 		4A123456001B /* LargeFolderGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A123455001B /* LargeFolderGuard.swift */; };
+		4A123456001C /* RcloneConfigPassword.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A123455001C /* RcloneConfigPassword.swift */; };
 		4A1234560019 /* UpdaterController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A1234550019 /* UpdaterController.swift */; };
 		4A123456001A /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 4A12345B0001 /* Sparkle */; };
 /* End PBXBuildFile section */
@@ -59,6 +60,7 @@
 		4A1234550014 /* RcloneArguments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RcloneArguments.swift; sourceTree = "<group>"; };
 		4A1234550015 /* SyncInterval.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncInterval.swift; sourceTree = "<group>"; };
 		4A123455001B /* LargeFolderGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeFolderGuard.swift; sourceTree = "<group>"; };
+		4A123455001C /* RcloneConfigPassword.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RcloneConfigPassword.swift; sourceTree = "<group>"; };
 		4A1234550019 /* UpdaterController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdaterController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -149,6 +151,7 @@
 				4A1234550014 /* RcloneArguments.swift */,
 				4A1234550015 /* SyncInterval.swift */,
 				4A123455001B /* LargeFolderGuard.swift */,
+				4A123455001C /* RcloneConfigPassword.swift */,
 			);
 			path = Core;
 			sourceTree = "<group>";
@@ -258,6 +261,7 @@
 				4A1234560014 /* RcloneArguments.swift in Sources */,
 				4A1234560015 /* SyncInterval.swift in Sources */,
 				4A123456001B /* LargeFolderGuard.swift in Sources */,
+				4A123456001C /* RcloneConfigPassword.swift in Sources */,
 				4A1234560019 /* UpdaterController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
