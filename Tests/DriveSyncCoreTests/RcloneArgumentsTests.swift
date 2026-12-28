@@ -71,10 +71,26 @@ final class RcloneArgumentsTests: XCTestCase {
         XCTAssertTrue(args.containsPair("--recover", nil))
         XCTAssertTrue(args.containsPair("--max-lock", "2m"))
         XCTAssertTrue(args.containsPair("--conflict-resolve", "newer"))
+        XCTAssertTrue(args.contains("--resync"))
         XCTAssertTrue(args.containsPair("--resync-mode", "newer"))
     }
 
-    func testBisyncNormalHasNoResyncMode() {
+    func testBisyncResyncIncludesResyncFlags() {
+        let args = RcloneArguments.build(
+            operation: .bisync(mode: .resync, dryRun: false),
+            source: "/local",
+            destination: "gdrive:backup",
+            ignoredPatterns: [],
+            logFile: nil,
+            supportsJSONLog: false,
+            isDrive: false
+        )
+
+        XCTAssertTrue(args.contains("--resync"))
+        XCTAssertTrue(args.containsPair("--resync-mode", "newer"))
+    }
+
+    func testBisyncNormalHasNoResyncFlags() {
         let args = RcloneArguments.build(
             operation: .bisync(mode: .normal, dryRun: true),
             source: "/local",
@@ -85,6 +101,7 @@ final class RcloneArgumentsTests: XCTestCase {
             isDrive: false
         )
 
+        XCTAssertFalse(args.contains("--resync"))
         XCTAssertFalse(args.contains("--resync-mode"))
         XCTAssertEqual(args.last, "--dry-run")
     }

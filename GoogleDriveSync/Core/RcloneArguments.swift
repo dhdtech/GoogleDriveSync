@@ -44,8 +44,8 @@ enum RcloneArguments {
                 "--max-lock", "2m",
                 "--conflict-resolve", "newer",
             ]
-            if mode == .initial {
-                arguments += ["--resync-mode", "newer"]
+            if mode == .initial || mode == .resync {
+                arguments += ["--resync", "--resync-mode", "newer"]
             }
         }
 

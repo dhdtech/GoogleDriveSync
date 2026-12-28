@@ -823,9 +823,10 @@ class SyncManager: ObservableObject {
                 : (attempt.syncResult?.bytesTransferred ?? 0),
             errorSummary: attempt.errorSummary,
             hasDetails: !attempt.parsed.events.isEmpty,
-            logFile: attempt.parsed.events.isEmpty
-                ? nil
-                : "\(attempt.runID.uuidString).log"
+            logFile: (!attempt.parsed.events.isEmpty
+                || (attempt.outcome == .failed && attempt.logText?.isEmpty == false))
+                ? "\(attempt.runID.uuidString).log"
+                : nil
         )
 
         try? await historyStore.record(

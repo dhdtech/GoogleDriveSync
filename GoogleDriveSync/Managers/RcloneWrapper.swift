@@ -597,7 +597,11 @@ actor RcloneWrapper {
         let duration = Date().timeIntervalSince(startTime)
 
         guard result.isSuccess else {
-            let message = result.stderr.isEmpty ? result.stdout : result.stderr
+            let message = Self.failureMessage(
+                stdout: result.stdout,
+                stderr: result.stderr,
+                logFileURL: logFileURL
+            )
             if result.exitCode == 7 {
                 throw RcloneError.bisyncNeedsResync(message)
             }
@@ -614,7 +618,39 @@ actor RcloneWrapper {
     }
 
     // MARK: - Helpers
-    
+
+    private struct LogLine: Decodable {
+        let level: String?
+        let msg: String?
+    }
+
+    /// Prefer the error messages recorded in the `--log-file` (JSON lines).
+    /// rclone writes diagnostics there rather than stderr, and stdout only
+    /// carries the progress stats line.
+    static func failureMessage(
+        stdout: String,
+        stderr: String,
+        logFileURL: URL?
+    ) -> String {
+        if let logFileURL,
+           let text = try? String(contentsOf: logFileURL, encoding: .utf8) {
+            let messages = text
+                .split(separator: "\n", omittingEmptySubsequences: true)
+                .compactMap { rawLine -> String? in
+                    guard let data = rawLine.data(using: .utf8),
+                          let line = try? JSONDecoder().decode(LogLine.self, from: data),
+                          line.level == "error" || line.level == "critical",
+                          let msg = line.msg?.trimmingCharacters(in: .whitespacesAndNewlines),
+                          !msg.isEmpty else { return nil }
+                    return msg
+                }
+            if !messages.isEmpty {
+                return messages.joined(separator: "\n")
+            }
+        }
+        return stderr.isEmpty ? stdout : stderr
+    }
+
     /// `rclone authorize` prints "Please go to the following link: http://127.0.0.1:53682/auth?state=..." on stderr.
     static func extractAuthURL(from text: String) -> URL? {
         let pattern = #"(https?://127\.0\.0\.1:\d+/auth\?state=[A-Za-z0-9_\-]+)"#

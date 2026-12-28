@@ -74,7 +74,9 @@ actor SyncHistoryStore {
             let detailsURL = detailsDirectory
                 .appendingPathComponent("\(summary.id.uuidString).json")
             try encoder.encode(details).write(to: detailsURL, options: .atomic)
+        }
 
+        if !events.isEmpty || summary.outcome == .failed {
             if let rawLogText, !rawLogText.isEmpty {
                 let logURL = logsDirectory
                     .appendingPathComponent("\(summary.id.uuidString).log")

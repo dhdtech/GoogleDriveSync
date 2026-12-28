@@ -144,4 +144,17 @@ final class SyncHistoryStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: detailsURL.path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: logURL.path))
     }
+
+    func testFailedRunWithNoEventsRetainsLog() async throws {
+        let store = SyncHistoryStore(baseDirectory: directory, now: { self.fixedNow })
+        let run = summary(date: fixedNow, outcome: .failed)
+        let logText = "{\"level\":\"critical\",\"msg\":\"Bisync critical error\"}"
+        try await store.record(run, events: [], rawLogText: logText)
+
+        let detailsURL = directory.appendingPathComponent("History/details/\(run.id.uuidString).json")
+        let logURL = directory.appendingPathComponent("Logs/\(run.id.uuidString).log")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: detailsURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: logURL.path))
+        XCTAssertEqual(try String(contentsOf: logURL, encoding: .utf8), logText)
+    }
 }

@@ -9,6 +9,8 @@ final class RcloneLogParserTests: XCTestCase {
     private let statsLine = #"{"time":"2026-12-09T10:00:43.396923-03:00","level":"info","msg":"6 B / 6 B, 100%, 0 B/s, ETA -","stats":{"bytes":6,"deletes":2,"errors":0,"transfers":3},"source":"accounting/stats.go:551"}"#
     private let dryCopyLine = #"{"time":"2026-12-09T10:03:29.442531-03:00","level":"notice","msg":"Skipped copy as --dry-run is set (size 5)","skipped":"copy","size":5,"object":"a.txt","objectType":"*local.Object","source":"operations/operations.go:2631"}"#
     private let dryDeleteLine = #"{"time":"2026-12-09T10:11:38.539380-03:00","level":"notice","msg":"Skipped delete as --dry-run is set (size 5)","skipped":"delete","size":5,"object":"extra.txt","objectType":"*local.Object","source":"operations/operations.go:2631"}"#
+    private let criticalLine = #"{"time":"2026-12-09T10:11:39.000000-03:00","level":"critical","msg":"Bisync critical error: cannot find bisync state data","source":"cmd/bisync/bisync.go:1"}"#
+    private let abortedLine = #"{"time":"2026-12-09T10:11:39.100000-03:00","level":"error","msg":"Bisync aborted. Must run --resync to recover.","source":"cmd/bisync/bisync.go:1"}"#
 
     func testCopiedEvent() {
         let parsed = RcloneLogParser.parse(copiedLine)
@@ -45,6 +47,24 @@ final class RcloneLogParserTests: XCTestCase {
             parsed.errorSummary,
             "Failed to sync with 4 errors: last error was: permission denied"
         )
+    }
+
+    func testCriticalErrorWithoutObjectSetsSummary() {
+        let parsed = RcloneLogParser.parse(criticalLine + "\n" + abortedLine)
+        XCTAssertEqual(
+            parsed.errorSummary,
+            "Bisync critical error: cannot find bisync state data"
+        )
+        XCTAssertTrue(parsed.events.isEmpty)
+    }
+
+    func testErrorWithoutObjectSetsSummary() {
+        let parsed = RcloneLogParser.parse(abortedLine)
+        XCTAssertEqual(
+            parsed.errorSummary,
+            "Bisync aborted. Must run --resync to recover."
+        )
+        XCTAssertTrue(parsed.events.isEmpty)
     }
 
     func testStatsSetCounters() {

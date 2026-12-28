@@ -66,6 +66,13 @@ enum RcloneLogParser {
             return
         }
 
+        if (line.level == "error" || line.level == "critical"), line.object == nil {
+            if parsed.errorSummary == nil {
+                parsed.errorSummary = msg
+            }
+            return
+        }
+
         guard let object = line.object else { return }
 
         if msg.hasPrefix("Copied") {
